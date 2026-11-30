@@ -1,7 +1,7 @@
 /*
 SCRUM Manager - Datos iniciales (MySQL / MariaDB)
 Creado por Sergio Monge
-Fecha: 19/11/2026
+Fecha: 19/11/2026 (actualizado a v3: 30/11/2026)
 
 Ejecutar en una base RECIÉN CREADA con BDScrumManager_MySQL.sql
 (no después del script de pruebas, porque ese también inserta usuarios).
@@ -15,7 +15,7 @@ con el marcador 'PENDIENTE-HU01', corre database/BDScrumManager_actualizar_contr
 set names utf8mb4;
 
 -- Roles ya insertados por el script de estructura:
--- 1 Administrador, 2 Product Owner, 3 Scrum Master, 4 Miembro del Equipo
+-- 1 Administrador, 2 Product Owner, 3 Scrum Master, 4 Desarrollador
 
 -- Contraseña de demostración para los 10 usuarios: Scrum2026!
 insert into Usuarios
@@ -33,6 +33,7 @@ values
 ('Andrés','Solís','andres.solis@scrummanager.test','$2a$11$XJvNQ4yH2/FE/Xp65SUQ8.qyj/kdeYIcnIGoThPOExOWckYRB.WKq',4);
 
 -- HU-03: proyectos (PRY-004 queda sin Scrum Master para probar la validación)
+-- DuracionSprintDias se deja en el default (14) para todos.
 insert into Proyectos
 (Codigo,Nombre,Descripcion,FechaInicio,FechaFin,Estado,MotivoCierre,FechaCierre)
 values
@@ -43,36 +44,40 @@ values
 ('PRY-005','Sistema de Reservas','Reservas de salas y equipos para oficinas corporativas.','2026-06-01','2026-09-25','Cerrado','Proyecto completado','2026-09-25'),
 ('PRY-006','Migración a la Nube','Traslado de servicios internos a infraestructura en la nube.','2026-04-06','2026-08-28','Cerrado','Proyecto completado','2026-08-28');
 
+-- v3: CapacidadPuntosSprint por desarrollador. En el proyecto 1 y 2 la suma de los
+-- desarrolladores coincide con la capacidad del Sprint activo (34 y 21 respectivamente).
 insert into ProyectoMiembros
-(IdProyecto,IdUsuario,RolProyecto,FechaIngreso)
+(IdProyecto,IdUsuario,RolProyecto,FechaIngreso,CapacidadPuntosSprint)
 values
-(1,2,'Product Owner','2026-10-19'),
-(1,3,'Scrum Master','2026-10-19'),
-(1,4,'Developer','2026-10-19'),
-(1,5,'Developer','2026-10-19'),
-(1,6,'Developer','2026-10-20'),
-(1,9,'Developer','2026-10-26'),
-(2,7,'Product Owner','2026-10-05'),
-(2,8,'Scrum Master','2026-10-05'),
-(2,5,'Developer','2026-10-05'),
-(2,10,'Developer','2026-10-12'),
-(3,2,'Product Owner','2026-11-02'),
-(3,3,'Scrum Master','2026-11-02'),
-(3,4,'Developer','2026-11-02'),
-(3,6,'Developer','2026-11-02'),
-(3,10,'Developer','2026-11-02'),
-(4,2,'Product Owner','2026-11-10'),
-(4,5,'Developer','2026-11-10'),
-(5,7,'Product Owner','2026-06-01'),
-(5,8,'Scrum Master','2026-06-01'),
-(5,4,'Developer','2026-06-01'),
-(5,6,'Developer','2026-06-01'),
-(6,2,'Product Owner','2026-04-06'),
-(6,3,'Scrum Master','2026-04-06'),
-(6,4,'Developer','2026-04-06');
+(1,2,'Product Owner','2026-10-19',0),
+(1,3,'Scrum Master','2026-10-19',0),
+(1,4,'Developer','2026-10-19',10),
+(1,5,'Developer','2026-10-19',8),
+(1,6,'Developer','2026-10-20',8),
+(1,9,'Developer','2026-10-26',8),
+(2,7,'Product Owner','2026-10-05',0),
+(2,8,'Scrum Master','2026-10-05',0),
+(2,5,'Developer','2026-10-05',11),
+(2,10,'Developer','2026-10-12',10),
+(3,2,'Product Owner','2026-11-02',0),
+(3,3,'Scrum Master','2026-11-02',0),
+(3,4,'Developer','2026-11-02',6),
+(3,6,'Developer','2026-11-02',6),
+(3,10,'Developer','2026-11-02',6),
+(4,2,'Product Owner','2026-11-10',0),
+(4,5,'Developer','2026-11-10',8),
+(5,7,'Product Owner','2026-06-01',0),
+(5,8,'Scrum Master','2026-06-01',0),
+(5,4,'Developer','2026-06-01',8),
+(5,6,'Developer','2026-06-01',8),
+(6,2,'Product Owner','2026-04-06',0),
+(6,3,'Scrum Master','2026-04-06',0),
+(6,4,'Developer','2026-04-06',8);
 
 -- HU-04: Product Backlog
 -- Estados: Terminada (Sprint 0), En Sprint (Sprint 1), Lista (candidatas para HU-06), Pendiente (no elegibles)
+-- v3: la Estimacion ya no puede ser null; HU-11 (proyecto 1) y HU-04 (proyecto 3) quedan en 0
+-- porque todavía no se han estimado (ver SesionesPlanningPoker más abajo).
 insert into HistoriasUsuario
 (IdProyecto,Codigo,Como,Quiero,Para,Prioridad,OrdenPrioridad,Estimacion,Estado)
 values
@@ -86,7 +91,7 @@ values
 (1,'HU-08','administrador','crear códigos de descuento','atraer nuevos clientes','Media',8,8,'Lista'),
 (1,'HU-09','cliente','exportar mis movimientos a Excel','analizar mis finanzas','Media',9,5,'Lista'),
 (1,'HU-10','contador','generar reportes fiscales','cumplir con las obligaciones tributarias','Baja',10,8,'Pendiente'),
-(1,'HU-11','cliente','programar pagos recurrentes','no olvidar mis pagos mensuales','Media',11,null,'Pendiente'),
+(1,'HU-11','cliente','programar pagos recurrentes','no olvidar mis pagos mensuales','Media',11,0,'Pendiente'),
 (1,'HU-12','cliente','cambiar entre el plan mensual y el anual','ahorrar con el plan anual','Alta',12,13,'Lista'),
 (2,'HU-01','cliente empresarial','consultar mis facturas','revisar lo que debo pagar','Alta',1,5,'Terminada'),
 (2,'HU-02','cliente empresarial','abrir tickets de soporte','reportar problemas con el servicio','Alta',2,8,'En Sprint'),
@@ -95,9 +100,11 @@ values
 (3,'HU-01','bodeguero','registrar entradas con el lector de códigos de barras','evitar errores de digitación','Alta',1,8,'En Sprint'),
 (3,'HU-02','bodeguero','registrar salidas de producto','mantener el inventario al día','Alta',2,5,'En Sprint'),
 (3,'HU-03','jefe de bodega','recibir alertas de stock mínimo','reabastecer a tiempo','Media',3,5,'Lista'),
-(3,'HU-04','jefe de bodega','consultar el inventario por ubicación','encontrar los productos más rápido','Media',4,null,'Pendiente');
+(3,'HU-04','jefe de bodega','consultar el inventario por ubicación','encontrar los productos más rápido','Media',4,0,'Pendiente');
 
 -- Criterios de aceptación (HU-10 del proyecto 1 y HU-04 del proyecto 3 quedan sin criterios a propósito)
+-- v3: Estado inicia en 'Pendiente' por default; el trigger tr_Aprobaciones_ActualizarCriterio
+-- lo actualiza automáticamente cuando se inserten las Aprobaciones de más abajo.
 insert into CriteriosAceptacion
 (IdHistoria,Descripcion)
 values
@@ -229,16 +236,36 @@ values
 (17,6,'2026-11-11 09:00:00',0,60,8,'Pendiente','En progreso',null,null),
 (19,10,'2026-11-17 15:00:00',0,100,5,'Pendiente','Finalizado',null,null);
 
--- Aprobaciones formales (HU-03 del proyecto 1 se rechazó una vez y luego se aprobó)
-insert into Aprobaciones
-(IdHistoria,IdCriterio,IdTarea,IdAprobador,Resultado,Comentario,Fecha)
+-- HU-05, HU-11 (NUEVA): Reuniones del proyecto 1 y 2
+insert into Reuniones
+(IdProyecto,IdSprint,Tipo,Fecha,HoraInicio,HoraFin,Estado,Notas)
 values
-(1,null,null,2,'Aprobado','Cumple los criterios de seguridad','2026-11-08 16:00:00'),
-(2,null,null,2,'Aprobado',null,'2026-11-08 16:10:00'),
-(3,5,null,2,'Rechazado','Falta filtrar el registro por rango de fechas','2026-11-07 15:00:00'),
-(3,null,null,2,'Aprobado','Se agregó el filtro por fechas','2026-11-08 16:20:00'),
-(4,null,7,3,'Aprobado','Formulario revisado en la daily','2026-11-13 09:30:00'),
-(13,null,null,7,'Aprobado',null,'2026-11-08 15:00:00');
+(1,1,'Planificación','2026-10-26','09:00:00','10:00:00','Realizada','Planificación del Sprint 0'),
+(1,2,'Diaria','2026-11-10','09:00:00','09:15:00','Realizada','Daily del Sprint 1'),
+(1,2,'Revisión','2026-11-22','15:00:00','16:00:00','Programada','Revisión de cierre del Sprint 1'),
+(1,null,'Refinamiento','2026-11-18','14:00:00','15:00:00','Programada','Refinamiento de HU-07 a HU-09'),
+(2,5,'Diaria','2026-11-10','09:30:00','09:45:00','Realizada','Daily del Sprint 2 de Portal de Clientes');
+
+-- NUEVA: asistencia a cada reunión
+insert into ReunionParticipantes
+(IdReunion,IdUsuario,Asistio)
+values
+(1,2,true),(1,3,true),(1,4,true),(1,5,true),(1,6,true),(1,9,true),
+(2,4,true),(2,5,true),(2,6,false),(2,9,true),
+(3,2,false),(3,3,false),(3,4,false),(3,5,false),(3,6,false),(3,9,false),
+(4,2,false),(4,4,false),(4,5,false),
+(5,5,true),(5,10,true);
+
+-- HU-04, HU-07 (NUEVA): Aprobaciones formales (HU-03 del proyecto 1 se rechazó una vez y luego se aprobó)
+insert into Aprobaciones
+(IdHistoria,IdCriterio,IdTarea,IdAprobador,IdReunion,Resultado,Comentario,Fecha)
+values
+(1,null,null,2,null,'Aprobado','Cumple los criterios de seguridad','2026-11-08 16:00:00'),
+(2,null,null,2,null,'Aprobado',null,'2026-11-08 16:10:00'),
+(3,5,null,2,null,'Rechazado','Falta filtrar el registro por rango de fechas','2026-11-07 15:00:00'),
+(3,null,null,2,null,'Aprobado','Se agregó el filtro por fechas','2026-11-08 16:20:00'),
+(4,null,7,3,2,'Aprobado','Formulario revisado en la daily','2026-11-13 09:30:00'),
+(13,null,null,7,null,'Aprobado',null,'2026-11-08 15:00:00');
 
 -- HU-11: Retrospectivas de los sprints cerrados
 insert into Retrospectivas
@@ -255,6 +282,54 @@ values
 (1,'Acción','Revisar las dependencias externas durante la planificación',3,'2026-11-12','Cumplida'),
 (2,'Positivo','Buena comunicación con el cliente durante la revisión',null,null,null),
 (2,'Acción','Solicitar los accesos de TI antes de iniciar el sprint',8,'2026-11-10','Pendiente');
+
+-- HU-04 (NUEVA): Planning Poker para HU-11 (proyecto 1, cerrada con consenso en 5) y HU-04 (proyecto 3, abierta)
+insert into SesionesPlanningPoker
+(IdHistoria,IdModerador,Estado,EstimacionFinal,FechaInicio,FechaCierre)
+values
+(11,3,'Cerrada',5,'2026-11-19 10:00:00','2026-11-19 10:30:00'),
+(20,3,'Abierta',null,'2026-11-24 09:00:00',null);
+
+insert into VotosPlanningPoker
+(IdSesionPoker,IdUsuario,Ronda,Valor,Fecha)
+values
+(1,4,1,3,'2026-11-19 10:05:00'),
+(1,5,1,5,'2026-11-19 10:05:00'),
+(1,6,1,8,'2026-11-19 10:05:00'),
+(1,9,1,5,'2026-11-19 10:05:00'),
+(1,4,2,5,'2026-11-19 10:20:00'),
+(1,5,2,5,'2026-11-19 10:20:00'),
+(1,6,2,5,'2026-11-19 10:20:00'),
+(1,9,2,5,'2026-11-19 10:20:00'),
+(2,4,1,5,'2026-11-24 09:05:00'),
+(2,6,1,3,'2026-11-24 09:05:00'),
+(2,10,1,8,'2026-11-24 09:05:00');
+
+-- HU-07 (NUEVA): Microtareas de algunas tareas del Sprint 1 del proyecto 1
+insert into Microtareas
+(IdTarea,IdUsuario,Descripcion,Fecha,Horas,Completada)
+values
+(6,4,'Configurar las credenciales del ambiente de pruebas','2026-11-10',2.0,true),
+(6,4,'Implementar el endpoint de autorización','2026-11-14',5.0,true),
+(6,4,'Ajustar el manejo de errores tras el cambio de versión de la API','2026-11-17',2.0,false),
+(9,9,'Definir la plantilla del PDF','2026-11-12',2.0,true),
+(9,9,'Integrar la librería de generación de PDF','2026-11-15',3.0,false);
+
+-- HU-10 (NUEVA): Parámetros de alerta: uno global y uno más estricto para Fintech Mobile App
+insert into ParametrosAlerta
+(IdProyecto,DiasAnticipacionVencimiento,DiasImpedimentoSinResolver)
+values
+(null,2,3),
+(1,1,2);
+
+-- HU-10 (NUEVA): Notificaciones dentro de la aplicación
+insert into Notificaciones
+(IdUsuario,Tipo,Titulo,Mensaje,Enlace,Leida,Fecha)
+values
+(4,'Vencimiento','Tarea próxima a vencer','La tarea "Pruebas de pagos rechazados" vence en 2 días.','/Tareas/Detalle/8',false,'2026-11-18 08:00:00'),
+(3,'Impedimento','Nuevo impedimento crítico','Se reportó un impedimento crítico en el Sprint 1 de Fintech Mobile App.','/Impedimentos/Detalle/1',true,'2026-11-16 09:10:00'),
+(2,'HistoriaCumplida','Historia terminada','La historia HU-03 fue aprobada y marcada como Terminada.','/Backlog/Detalle/3',true,'2026-11-08 16:25:00'),
+(10,'TareaFinalizada','Tarea finalizada','Tu tarea "Bandeja de tickets del agente" fue marcada como Finalizada.','/Tareas/Detalle/16',false,'2026-11-21 14:05:00');
 
 -- Auditoría de cambios relevantes
 insert into Auditoria

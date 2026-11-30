@@ -1,8 +1,11 @@
 -- =========================================================
--- SCRUM Manager - Script de creación de la base de datos (v2)
--- Motor: MySQL 8.0.16+ o MariaDB 10.4+ · Curso TI-162 · CUC 3-2026
--- v2: correcciones del profesor (avance ponderado, checkpoints
---     inmutables, horas y fechas reales, aprobaciones, alertas)
+-- SCRUM Manager - Script de creación de la base de datos (v3)
+-- Motor: MySQL 9.4 / MariaDB 10.5 · Curso TI-162 · CUC 3-2026
+-- v3: correcciones grandes pedidas por el profesor tras la defensa
+--     del Avance 2 (capacidad por desarrollador, duración de Sprint,
+--     Planning Poker, reuniones con asistencia, aprobación de
+--     criterios, microtareas, parámetros de alerta, notificaciones
+--     internas y proyecto activo por usuario).
 --
 -- EN PLESK: crear la base de datos desde el panel (Bases de datos),
 -- abrir phpMyAdmin, seleccionar la base e importar este archivo.
@@ -18,25 +21,11 @@ set names utf8mb4;
 create table Roles
 (
 IdRol int auto_increment primary key,
-Nombre varchar(30) not null unique check (Nombre in ('Administrador', 'Product Owner', 'Scrum Master', 'Miembro del Equipo'))
-) engine = InnoDB default charset = utf8mb4;
-
--- HU-01, HU-02: Personas que inician sesión en el sistema.
-create table Usuarios
-(
-IdUsuario int auto_increment primary key,
-Nombre varchar(50) not null,
-Apellidos varchar(80) not null,
-Correo varchar(120) not null unique,
-ContrasenaHash varchar(255) not null,
-IdRol int not null,
-Activo boolean not null default true,
-FechaRegistro datetime not null default current_timestamp,
-UltimoAcceso datetime null,
-constraint fk_Usuarios_IdRol foreign key (IdRol) references Roles (IdRol)
+Nombre varchar(30) not null unique check (Nombre in ('Administrador', 'Product Owner', 'Scrum Master', 'Desarrollador'))
 ) engine = InnoDB default charset = utf8mb4;
 
 -- HU-03: Proyectos SCRUM de la organización.
+-- v3: DuracionSprintDias se usa para proyectar fechas de entrega de Sprints futuros.
 create table Proyectos
 (
 IdProyecto int auto_increment primary key,
@@ -48,10 +37,30 @@ FechaFin date not null,
 Estado varchar(15) not null check (Estado in ('Planificado', 'Activo', 'En pausa', 'Cerrado')),
 MotivoCierre varchar(300) null,
 FechaCierre date null,
+DuracionSprintDias int not null default 14 check (DuracionSprintDias > 0),
 constraint ck_Proyectos_Fechas check (FechaInicio < FechaFin)
 ) engine = InnoDB default charset = utf8mb4;
 
+-- HU-01, HU-02: Personas que inician sesión en el sistema.
+-- v3: IdUltimoProyecto recuerda el proyecto activo elegido en el Dashboard entre sesiones.
+create table Usuarios
+(
+IdUsuario int auto_increment primary key,
+Nombre varchar(50) not null,
+Apellidos varchar(80) not null,
+Correo varchar(120) not null unique,
+ContrasenaHash varchar(255) not null,
+IdRol int not null,
+IdUltimoProyecto int null,
+Activo boolean not null default true,
+FechaRegistro datetime not null default current_timestamp,
+UltimoAcceso datetime null,
+constraint fk_Usuarios_IdRol foreign key (IdRol) references Roles (IdRol),
+constraint fk_Usuarios_IdUltimoProyecto foreign key (IdUltimoProyecto) references Proyectos (IdProyecto) on delete set null
+) engine = InnoDB default charset = utf8mb4;
+
 -- HU-03: Integrantes de cada proyecto y su rol SCRUM dentro de él.
+-- v3: CapacidadPuntosSprint es la capacidad habitual del desarrollador por Sprint (solo aplica a Developer).
 create table ProyectoMiembros
 (
 IdProyectoMiembro int auto_increment primary key,
@@ -59,12 +68,14 @@ IdProyecto int not null,
 IdUsuario int not null,
 RolProyecto varchar(20) not null check (RolProyecto in ('Product Owner', 'Scrum Master', 'Developer', 'Stakeholder')),
 FechaIngreso date not null default (curdate()),
+CapacidadPuntosSprint int not null default 0 check (CapacidadPuntosSprint >= 0),
 unique (IdProyecto, IdUsuario),
 constraint fk_ProyectoMiembros_IdProyecto foreign key (IdProyecto) references Proyectos (IdProyecto),
 constraint fk_ProyectoMiembros_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
 ) engine = InnoDB default charset = utf8mb4;
 
 -- HU-04: Product Backlog: historias con formato Como / Quiero / Para.
+-- v3: la estimación inicia en 0 (sin estimar) en vez de quedar en null.
 create table HistoriasUsuario
 (
 IdHistoria int auto_increment primary key,
@@ -75,18 +86,20 @@ Quiero varchar(300) not null,
 Para varchar(300) not null,
 Prioridad varchar(10) not null check (Prioridad in ('Alta', 'Media', 'Baja')),
 OrdenPrioridad int not null,
-Estimacion int null check (Estimacion > 0),
+Estimacion int not null default 0 check (Estimacion >= 0),
 Estado varchar(20) not null check (Estado in ('Pendiente', 'Lista', 'En Sprint', 'Terminada')),
 unique (IdProyecto, Codigo),
 constraint fk_HistoriasUsuario_IdProyecto foreign key (IdProyecto) references Proyectos (IdProyecto)
 ) engine = InnoDB default charset = utf8mb4;
 
--- HU-04: Criterios de aceptación de cada historia. Se dan por cumplidos con una aprobación.
+-- HU-04: Criterios de aceptación de cada historia.
+-- v3: Estado queda registrado en el propio criterio (lo actualiza el trigger de Aprobaciones).
 create table CriteriosAceptacion
 (
 IdCriterio int auto_increment primary key,
 IdHistoria int not null,
 Descripcion varchar(300) not null,
+Estado varchar(10) not null default 'Pendiente' check (Estado in ('Pendiente', 'Aprobado', 'Rechazado')),
 constraint fk_CriteriosAceptacion_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria)
 ) engine = InnoDB default charset = utf8mb4;
 
@@ -198,7 +211,36 @@ constraint fk_SeguimientoImpedimentos_IdImpedimento foreign key (IdImpedimento) 
 constraint fk_SeguimientoImpedimentos_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
 ) engine = InnoDB default charset = utf8mb4;
 
--- HU-04, HU-07 (NUEVA): Aprobación formal de historias, criterios y tareas: quién aprueba, cuándo y por qué.
+-- HU-05, HU-11 (NUEVA): Reuniones del proyecto: Refinamiento, Planificación, Revisión, Retrospectiva, Diaria.
+create table Reuniones
+(
+IdReunion int auto_increment primary key,
+IdProyecto int not null,
+IdSprint int null,
+Tipo varchar(20) not null check (Tipo in ('Refinamiento', 'Planificación', 'Revisión', 'Retrospectiva', 'Diaria')),
+Fecha date not null,
+HoraInicio time not null,
+HoraFin time not null,
+Estado varchar(15) not null check (Estado in ('Programada', 'Realizada', 'Cancelada')),
+Notas varchar(500) null,
+constraint ck_Reuniones_Horas check (HoraInicio < HoraFin),
+constraint fk_Reuniones_IdProyecto foreign key (IdProyecto) references Proyectos (IdProyecto),
+constraint fk_Reuniones_IdSprint foreign key (IdSprint) references Sprints (IdSprint)
+) engine = InnoDB default charset = utf8mb4;
+
+-- NUEVA: Asistencia de cada participante a una reunión.
+create table ReunionParticipantes
+(
+IdReunionParticipante int auto_increment primary key,
+IdReunion int not null,
+IdUsuario int not null,
+Asistio boolean not null default false,
+constraint uq_ReunionParticipantes_Reunion_Usuario unique (IdReunion, IdUsuario),
+constraint fk_ReunionParticipantes_IdReunion foreign key (IdReunion) references Reuniones (IdReunion),
+constraint fk_ReunionParticipantes_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
+-- HU-04, HU-07 (NUEVA): Aprobación formal de historias, criterios y tareas: quién aprueba, cuándo, en qué reunión y por qué.
 create table Aprobaciones
 (
 IdAprobacion int auto_increment primary key,
@@ -206,6 +248,7 @@ IdHistoria int not null,
 IdCriterio int null,
 IdTarea int null,
 IdAprobador int not null,
+IdReunion int null,
 Resultado varchar(10) not null check (Resultado in ('Aprobado', 'Rechazado')),
 Comentario varchar(500) null,
 Fecha datetime not null default current_timestamp,
@@ -213,7 +256,8 @@ constraint ck_Aprobaciones_RechazoConComentario check (Resultado = 'Aprobado' or
 constraint fk_Aprobaciones_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria),
 constraint fk_Aprobaciones_IdCriterio foreign key (IdCriterio) references CriteriosAceptacion (IdCriterio),
 constraint fk_Aprobaciones_IdTarea foreign key (IdTarea) references Tareas (IdTarea),
-constraint fk_Aprobaciones_IdAprobador foreign key (IdAprobador) references Usuarios (IdUsuario)
+constraint fk_Aprobaciones_IdAprobador foreign key (IdAprobador) references Usuarios (IdUsuario),
+constraint fk_Aprobaciones_IdReunion foreign key (IdReunion) references Reuniones (IdReunion)
 ) engine = InnoDB default charset = utf8mb4;
 
 -- HU-11: Retrospectiva realizada al cerrar cada Sprint.
@@ -241,6 +285,73 @@ constraint fk_ElementosRetrospectiva_IdRetrospectiva foreign key (IdRetrospectiv
 constraint fk_ElementosRetrospectiva_IdResponsable foreign key (IdResponsable) references Usuarios (IdUsuario)
 ) engine = InnoDB default charset = utf8mb4;
 
+-- HU-04 (NUEVA): Sesión de Planning Poker para estimar una historia.
+create table SesionesPlanningPoker
+(
+IdSesionPoker int auto_increment primary key,
+IdHistoria int not null,
+IdModerador int not null,
+Estado varchar(15) not null check (Estado in ('Abierta', 'Cerrada', 'Cancelada')),
+EstimacionFinal int null check (EstimacionFinal >= 0),
+FechaInicio datetime not null default current_timestamp,
+FechaCierre datetime null,
+constraint fk_SesionesPlanningPoker_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria),
+constraint fk_SesionesPlanningPoker_IdModerador foreign key (IdModerador) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
+-- NUEVA: Voto de cada usuario en cada ronda de una sesión de Planning Poker.
+create table VotosPlanningPoker
+(
+IdVoto int auto_increment primary key,
+IdSesionPoker int not null,
+IdUsuario int not null,
+Ronda int not null check (Ronda > 0),
+Valor int not null check (Valor >= 0),
+Fecha datetime not null default current_timestamp,
+constraint uq_VotosPlanningPoker_Sesion_Usuario_Ronda unique (IdSesionPoker, IdUsuario, Ronda),
+constraint fk_VotosPlanningPoker_IdSesionPoker foreign key (IdSesionPoker) references SesionesPlanningPoker (IdSesionPoker),
+constraint fk_VotosPlanningPoker_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
+-- HU-07 (NUEVA): Microtareas dentro de una tarea.
+create table Microtareas
+(
+IdMicrotarea int auto_increment primary key,
+IdTarea int not null,
+IdUsuario int not null,
+Descripcion varchar(300) not null,
+Fecha date not null,
+Horas decimal(4,1) not null check (Horas > 0),
+Completada boolean not null default false,
+constraint fk_Microtareas_IdTarea foreign key (IdTarea) references Tareas (IdTarea),
+constraint fk_Microtareas_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
+-- HU-10 (NUEVA): Parámetros de alerta por proyecto (o global si IdProyecto es null). Sin envío de correo: las alertas son solo dentro de la aplicación.
+create table ParametrosAlerta
+(
+IdParametroAlerta int auto_increment primary key,
+IdProyecto int null,
+DiasAnticipacionVencimiento int not null default 2 check (DiasAnticipacionVencimiento >= 0),
+DiasImpedimentoSinResolver int not null default 3 check (DiasImpedimentoSinResolver >= 0),
+constraint uq_ParametrosAlerta_IdProyecto unique (IdProyecto),
+constraint fk_ParametrosAlerta_IdProyecto foreign key (IdProyecto) references Proyectos (IdProyecto)
+) engine = InnoDB default charset = utf8mb4;
+
+-- HU-10 (NUEVA): Notificaciones dentro de la aplicación para cada usuario.
+create table Notificaciones
+(
+IdNotificacion int auto_increment primary key,
+IdUsuario int not null,
+Tipo varchar(20) not null check (Tipo in ('Vencimiento', 'TareaFinalizada', 'HistoriaCumplida', 'Impedimento')),
+Titulo varchar(150) not null,
+Mensaje varchar(500) not null,
+Enlace varchar(300) null,
+Leida boolean not null default false,
+Fecha datetime not null default current_timestamp,
+constraint fk_Notificaciones_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
 -- HU-01, Regla de negocio: Registro de los cambios relevantes y de quién los hizo.
 create table Auditoria
 (
@@ -255,7 +366,7 @@ constraint fk_Auditoria_IdUsuario foreign key (IdUsuario) references Usuarios (I
 ) engine = InnoDB default charset = utf8mb4;
 
 -- Datos base: roles del sistema
-insert into Roles (Nombre) values ('Administrador'), ('Product Owner'), ('Scrum Master'), ('Miembro del Equipo');
+insert into Roles (Nombre) values ('Administrador'), ('Product Owner'), ('Scrum Master'), ('Desarrollador');
 
 -- =========================================================
 -- Checkpoints de avance (corrección del profesor)
@@ -303,6 +414,16 @@ Estado = new.EstadoNuevo,
 HorasReales = HorasReales + new.HorasTrabajadas,
 FechaEntregaReal = case when new.PorcentajeNuevo = 100 then new.Fecha else null end
 where IdTarea = new.IdTarea;
+end//
+
+-- v3: cuando una Aprobación trae IdCriterio, el estado queda registrado en el propio criterio.
+create trigger tr_Aprobaciones_ActualizarCriterio
+after insert on Aprobaciones
+for each row
+begin
+if new.IdCriterio is not null then
+update CriteriosAceptacion set Estado = new.Resultado where IdCriterio = new.IdCriterio;
+end if;
 end//
 
 DELIMITER ;
