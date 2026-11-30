@@ -40,3 +40,16 @@ Módulo nuevo (no existía controller ni pantalla; el sidebar mostraba "Próxima
 | Solo el Scrum Master prioriza, asigna responsable, marca "llevar a reunión" y resuelve; el Product Owner solo ve | `PATCH .../severidad`, `.../responsable`, `.../llevar-a-reunion` y `POST .../resolver` exigen rol Scrum Master (`Permisos.ImpedimentosGestionar`); el Product Owner solo tiene `Permisos.ImpedimentosVer` |
 | Dejar trazabilidad de cada cambio | Cada acción inserta en `SeguimientoImpedimentos` (con el nuevo Estado cuando cambia) y en `Auditoria`; el historial se ve en `Impedimentos/Details` |
 | Marcar visualmente las tareas bloqueadas por un impedimento activo | Ya existía desde HU-07: `TareaDto.Bloqueada` (vista `vw_AlertasTareas`/subconsulta a `Impedimentos`), visible en Tareas y en el Sprint Backlog |
+
+## Fase 5a (HU-08): Reuniones y aprobación de criterios
+
+Las tablas `Reuniones`, `ReunionParticipantes` y la columna `Aprobaciones.IdReunion` ya existían en v3 (y en los datos iniciales, con 5 reuniones de ejemplo); no hizo falta tocar la estructura. Sí se corrigieron los datos iniciales: con la nueva regla de que una historia solo pasa a Lista/En Sprint si todos sus criterios están Aprobados, las historias que ya estaban Lista, En Sprint o Terminada necesitaban esas Aprobaciones formales (antes no las tenían).
+
+| Qué pidió el profesor | Dónde se ve en la app |
+|---|---|
+| PO y SM crean, editan y cancelan reuniones (tipo, fecha, horas, Sprint opcional, participantes, notas) | `GET/POST/PUT /api/reuniones`, `POST .../cancelar` (rol `Permisos.ReunionesGestionar`); pantallas `Reuniones/Create` y `Reuniones/Edit` |
+| Al terminar, registrar asistencia y notas, y quedar Realizada | `POST /api/reuniones/{id}/realizar`; formulario de asistencia en `Reuniones/Details` |
+| Lista de próximas y pasadas; mostrar los impedimentos "Llevar a reunión" | `Reuniones/Index` separa por fecha/estado; `Reuniones/Details` lista los impedimentos del proyecto con `LlevarAReunion = 1` |
+| El Desarrollador ve sus reuniones, solo lectura | `Permisos.ReunionesVer` incluye Desarrollador; enlace nuevo en `_SidebarCliente`, sin botones de gestión |
+| Dentro de una reunión de Refinamiento: listar criterios Pendientes y que el PO los apruebe/rechace (rechazo exige comentario), quedando con la reunión | `GET /api/reuniones/{id}/criterios-pendientes`, `POST .../criterios/{id}/aprobar`\|`rechazar` (rol `Permisos.CriteriosAprobar` = Product Owner; valida que la reunión sea de tipo Refinamiento); inserta en `Aprobaciones` con `IdReunion`, el trigger existente actualiza `CriteriosAceptacion.Estado` |
+| Una historia solo pasa a Lista si TODOS sus criterios están Aprobados, en Backlog y en las candidatas de Planificación | `BacklogEndpoints` (crear/editar historia) y `PlanificacionEndpoints` (candidatas y comprometer, revalidado con `FOR UPDATE`) rechazan el cambio si queda algún criterio sin Aprobar |
