@@ -84,12 +84,18 @@ public static class BacklogEndpoints
                 var idHistoria = await conexion.ExecuteScalarAsync<int>("SELECT LAST_INSERT_ID();", transaction: transaccion);
 
                 await InsertarCriteriosAsync(conexion, idHistoria, criterios, transaccion);
+                await ValidarCriteriosAprobadosParaListaAsync(conexion, idHistoria, req.Estado, transaccion);
 
                 var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
                 await auditoria.RegistrarAsync(conexion, idActor, "Crear", "HistoriasUsuario", idHistoria, req.Codigo, transaccion);
 
                 await transaccion.CommitAsync();
                 return Results.Ok(new ApiMessageResponse("Historia guardada en MySQL.", idHistoria));
+            }
+            catch (InvalidOperationException ex)
+            {
+                await transaccion.RollbackAsync();
+                return Results.BadRequest(new ApiErrorResponse(ex.Message));
             }
             catch
             {
@@ -148,6 +154,8 @@ public static class BacklogEndpoints
                     await conexion.ExecuteAsync("DELETE FROM CriteriosAceptacion WHERE IdHistoria = @Id;", new { Id = id }, transaccion);
                     await InsertarCriteriosAsync(conexion, id, criteriosNuevos, transaccion);
                 }
+
+                await ValidarCriteriosAprobadosParaListaAsync(conexion, id, req.Estado, transaccion);
 
                 await conexion.ExecuteAsync(@"
                     UPDATE HistoriasUsuario
@@ -268,6 +276,26 @@ public static class BacklogEndpoints
             new { IdProyecto = idProyecto });
 
         return historias.ToList();
+    }
+
+    /// <summary>Fase 5a: una historia solo puede quedar Lista o En Sprint si TODOS sus criterios de
+    /// aceptación están Aprobados (se aprueban en una reunión de Refinamiento, no aquí).</summary>
+    private static async Task ValidarCriteriosAprobadosParaListaAsync(MySqlConnection conexion, int idHistoria, string estado, MySqlTransaction transaccion)
+    {
+        if (estado is not ("Lista" or "En Sprint"))
+        {
+            return;
+        }
+
+        var sinAprobar = await conexion.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM CriteriosAceptacion WHERE IdHistoria = @IdHistoria AND Estado <> 'Aprobado';",
+            new { IdHistoria = idHistoria }, transaccion);
+
+        if (sinAprobar > 0)
+        {
+            throw new InvalidOperationException(
+                "Todos los criterios de aceptación deben estar Aprobados (en una reunión de Refinamiento) para marcar la historia como Lista o En Sprint.");
+        }
     }
 
     private static async Task InsertarCriteriosAsync(MySqlConnection conexion, int idHistoria, List<string> criterios, MySqlTransaction transaccion)

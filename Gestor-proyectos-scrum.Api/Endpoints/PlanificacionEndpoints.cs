@@ -430,7 +430,8 @@ public static class PlanificacionEndpoints
         const string sql = @"
             select
                 h.IdHistoria, h.Codigo, h.Como, h.Quiero, h.Para, h.Prioridad, h.OrdenPrioridad,
-                h.Estimacion, h.Estado, count(ca.IdCriterio) as CantidadCriterios
+                h.Estimacion, h.Estado, count(ca.IdCriterio) as CantidadCriterios,
+                sum(case when ca.Estado <> 'Aprobado' then 1 else 0 end) as CriteriosSinAprobar
             from HistoriasUsuario h
             left join CriteriosAceptacion ca on ca.IdHistoria = h.IdHistoria
             where h.IdProyecto = @IdProyecto
@@ -453,6 +454,7 @@ public static class PlanificacionEndpoints
         // Las historias nuevas inician con Estimacion = 0 ("sin estimar"); null queda solo por compatibilidad.
         if (fila.Estimacion is null or <= 0) motivos.Add("Sin estimación");
         if (fila.CantidadCriterios == 0) motivos.Add("Sin criterios de aceptación");
+        else if (fila.CriteriosSinAprobar > 0) motivos.Add("Tiene criterios de aceptación sin aprobar");
 
         return new HistoriaCandidataItemDto
         {
@@ -496,6 +498,7 @@ public static class PlanificacionEndpoints
                 select
                     h.IdHistoria, h.Codigo, h.IdProyecto, h.Estado, h.Estimacion,
                     (select count(*) from CriteriosAceptacion ca where ca.IdHistoria = h.IdHistoria) as CantidadCriterios,
+                    (select count(*) from CriteriosAceptacion ca where ca.IdHistoria = h.IdHistoria and ca.Estado <> 'Aprobado') as CriteriosSinAprobar,
                     exists (
                         select 1 from SprintHistorias sh
                         where sh.IdHistoria = h.IdHistoria and sh.Resultado = 'Comprometida'
@@ -525,7 +528,8 @@ public static class PlanificacionEndpoints
                     throw new InvalidOperationException($"La historia {historia.Codigo} ya fue comprometida en un Sprint.");
                 }
 
-                if (historia.Estado != "Lista" || historia.Estimacion is null or <= 0 || historia.CantidadCriterios == 0)
+                if (historia.Estado != "Lista" || historia.Estimacion is null or <= 0 || historia.CantidadCriterios == 0
+                    || historia.CriteriosSinAprobar > 0)
                 {
                     throw new InvalidOperationException($"La historia {historia.Codigo} ya no cumple las reglas para entrar al Sprint.");
                 }
@@ -891,6 +895,7 @@ public static class PlanificacionEndpoints
         public int? Estimacion { get; set; }
         public string Estado { get; set; } = string.Empty;
         public int CantidadCriterios { get; set; }
+        public int CriteriosSinAprobar { get; set; }
     }
 
     private sealed class SprintParaComprometerFila
@@ -908,6 +913,7 @@ public static class PlanificacionEndpoints
         public string Estado { get; set; } = string.Empty;
         public int? Estimacion { get; set; }
         public int CantidadCriterios { get; set; }
+        public int CriteriosSinAprobar { get; set; }
         public bool YaComprometida { get; set; }
     }
 
