@@ -132,12 +132,15 @@ public class SprintsController : Controller
             }
         }
 
+        var capacidad = (await _apiClient.ObtenerCapacidadProyectoAsync(idProyecto.Value)).Datos;
+
         var vm = new CrearSprintViewModel
         {
             IdProyecto = proySeleccionado?.IdProyecto ?? 0,
             FechaInicio = fechaInicioSugerida,
             FechaFin = fechaFinSugerida,
-            CapacidadPuntos = 35,
+            CapacidadCalculada = capacidad?.CapacidadTotal ?? 0,
+            DesgloseCapacidad = capacidad?.Desarrolladores ?? new List<CapacidadDesarrolladorItem>(),
             ProyectosDisponibles = proyectosDisponibles
         };
 
@@ -167,17 +170,19 @@ public class SprintsController : Controller
             var errores = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
             TempData["Error"] = string.IsNullOrWhiteSpace(errores) ? "Verifique los datos ingresados del Sprint." : errores;
             vm.ProyectosDisponibles = await ObtenerProyectoActivoComoListaAsync(idProyecto.Value);
+            await CompletarCapacidadAsync(vm);
             return View(vm);
         }
 
+        // Fase 3: la capacidad no se envía desde el formulario; el servidor la calcula a partir
+        // de CapacidadPuntosSprint de los desarrolladores del proyecto activo.
         var resultado = await _apiClient.CrearSprintAsync(new
         {
             vm.IdProyecto,
             vm.Nombre,
             vm.Objetivo,
             vm.FechaInicio,
-            vm.FechaFin,
-            vm.CapacidadPuntos
+            vm.FechaFin
         });
 
         if (!resultado.Exito)
@@ -187,6 +192,7 @@ public class SprintsController : Controller
             TempData["Error"] = msg;
 
             vm.ProyectosDisponibles = await ObtenerProyectoActivoComoListaAsync(idProyecto.Value);
+            await CompletarCapacidadAsync(vm);
             return View(vm);
         }
 
@@ -346,5 +352,13 @@ public class SprintsController : Controller
         return (proyectosRes.Datos ?? new List<ProyectoItemViewModel>())
             .Where(p => p.IdProyecto == idProyectoActivo)
             .ToList();
+    }
+
+    /// <summary>Fase 3: vuelve a cargar la capacidad calculada para re-mostrar Create cuando falla la validación.</summary>
+    private async Task CompletarCapacidadAsync(CrearSprintViewModel vm)
+    {
+        var capacidad = (await _apiClient.ObtenerCapacidadProyectoAsync(vm.IdProyecto)).Datos;
+        vm.CapacidadCalculada = capacidad?.CapacidadTotal ?? 0;
+        vm.DesgloseCapacidad = capacidad?.Desarrolladores ?? new List<CapacidadDesarrolladorItem>();
     }
 }

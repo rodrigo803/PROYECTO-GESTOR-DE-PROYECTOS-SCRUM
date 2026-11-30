@@ -326,10 +326,13 @@ public class CrearSprintViewModel
     [Display(Name = "Fecha de Finalización")]
     public DateTime FechaFin { get; set; } = DateTime.Today.AddDays(14);
 
-    [Required(ErrorMessage = "La capacidad en puntos es obligatoria.")]
-    [Range(1, 1000, ErrorMessage = "La capacidad en puntos debe ser mayor que 0.")]
-    [Display(Name = "Capacidad Estimada (Story Points)")]
-    public int CapacidadPuntos { get; set; } = 30;
+    /// <summary>Fase 3: ya no la escribe el usuario; se calcula en el servidor como la suma de
+    /// CapacidadPuntosSprint de los desarrolladores del proyecto. Se muestra en la vista, de solo lectura.</summary>
+    public int CapacidadCalculada { get; set; }
+
+    public List<CapacidadDesarrolladorItem> DesgloseCapacidad { get; set; } = new();
+
+    public bool TieneCapacidad => CapacidadCalculada > 0;
 
     public List<ProyectoItemViewModel> ProyectosDisponibles { get; set; } = new();
 }
