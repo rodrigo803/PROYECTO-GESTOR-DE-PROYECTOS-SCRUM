@@ -18,6 +18,9 @@ public class ProyectoDetalleViewModel
     public int CantidadHistorias { get; set; }
     public int CantidadMiembros { get; set; }
 
+    /// <summary>Fase 3: duración habitual de un Sprint de este proyecto (7 a 30 días).</summary>
+    public int DuracionSprintDias { get; set; }
+
     public List<SprintResumenItem> Sprints { get; set; } = new();
     public List<ProyectoMiembroItem> Miembros { get; set; } = new();
     public List<AuditoriaItem> Historial { get; set; } = new();
@@ -27,4 +30,10 @@ public class ProyectoDetalleViewModel
 
     /// <summary>Se puede gestionar miembros: el usuario actual tiene permiso y el proyecto no está cerrado.</summary>
     public bool PuedeGestionar { get; set; }
+
+    /// <summary>Fase 3: PO o SM, y el proyecto no está cerrado, pueden editar capacidad/duración.</summary>
+    public bool PuedeEditarCapacidad { get; set; }
+
+    /// <summary>Fase 3: proyección de entrega (null si no se pudo calcular).</summary>
+    public ProyeccionEntregaViewModel? Proyeccion { get; set; }
 }

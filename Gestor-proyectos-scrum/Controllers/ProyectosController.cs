@@ -236,7 +236,41 @@ public class ProyectosController : Controller
 
         var modelo = resultado.Datos;
         modelo.PuedeGestionar = _usuarioActual.PuedeGestionarProyectos() && modelo.Estado != "Cerrado";
+        modelo.PuedeEditarCapacidad = _usuarioActual.PuedeEditarCapacidad() && modelo.Estado != "Cerrado";
+        modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(id)).Datos;
         return View(modelo);
+    }
+
+    /// <summary>Fase 3: PO o SM editan DuracionSprintDias y la capacidad por desarrollador desde el detalle.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ProyectosCapacidad)]
+    public async Task<IActionResult> ActualizarCapacidad(int id, EditarCapacidadViewModel modelo)
+    {
+        if (!_usuarioActual.PuedeEditarCapacidad())
+        {
+            TempData["Error"] = "No tienes permisos para editar la capacidad del proyecto.";
+            return RedirectToAction(nameof(Detalle), new { id });
+        }
+
+        if (!ModelState.IsValid)
+        {
+            var errores = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
+            TempData["Error"] = string.IsNullOrWhiteSpace(errores) ? "Verifique los datos de capacidad." : errores;
+            return RedirectToAction(nameof(Detalle), new { id });
+        }
+
+        var resultado = await _apiClient.ActualizarCapacidadProyectoAsync(id, new
+        {
+            modelo.DuracionSprintDias,
+            Capacidades = modelo.Capacidades.Select(c => new { c.IdUsuario, c.CapacidadPuntosSprint })
+        });
+
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? "Capacidad y duración del Sprint actualizadas correctamente."
+            : (resultado.Error ?? "No fue posible actualizar la capacidad.");
+
+        return RedirectToAction(nameof(Detalle), new { id });
     }
 
     [HttpPost]

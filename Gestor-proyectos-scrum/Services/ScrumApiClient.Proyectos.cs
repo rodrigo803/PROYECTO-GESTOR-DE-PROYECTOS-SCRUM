@@ -61,4 +61,14 @@ public partial class ScrumApiClient
 
     public Task<ApiResult<ProyectoActivoResumenViewModel>> ObtenerResumenProyectoActivoAsync(int id) =>
         EnviarAsync<ProyectoActivoResumenViewModel>(HttpMethod.Get, $"api/proyectos/{id}/activo-resumen");
+
+    // Fase 3: capacidad automática de Sprint y proyección de entrega.
+    public Task<ApiResult<CapacidadProyectoViewModel>> ObtenerCapacidadProyectoAsync(int id) =>
+        EnviarAsync<CapacidadProyectoViewModel>(HttpMethod.Get, $"api/proyectos/{id}/capacidad");
+
+    public Task<ApiResult<ApiMessageDto>> ActualizarCapacidadProyectoAsync(int id, object payload) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Put, $"api/proyectos/{id}/capacidad", payload);
+
+    public Task<ApiResult<ProyeccionEntregaViewModel>> ObtenerProyeccionProyectoAsync(int id) =>
+        EnviarAsync<ProyeccionEntregaViewModel>(HttpMethod.Get, $"api/proyectos/{id}/proyeccion");
 }
