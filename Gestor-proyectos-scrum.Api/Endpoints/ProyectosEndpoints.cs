@@ -9,7 +9,8 @@ namespace Gestor_proyectos_scrum.Api.Endpoints;
 /// <summary>HU-03: Gestión de Proyectos (migrado desde Gestor-proyectos-scrum/Data/ProyectoRepositorio.cs).</summary>
 public static class ProyectosEndpoints
 {
-    private static readonly string[] RolesGestion = { "Administrador", "Product Owner" };
+    private static readonly string[] RolesGestion = { RolNombres.ProductOwner };
+    private static readonly string[] RolesLectura = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
     private static readonly string[] RolesProyectoValidos = { "Product Owner", "Scrum Master", "Developer", "Stakeholder" };
     private static readonly string[] MotivosCierreValidos =
     {
@@ -34,9 +35,11 @@ public static class ProyectosEndpoints
     {
         var group = app.MapGroup("/api/proyectos").WithTags("HU-03 Proyectos");
 
-        // GET /api/proyectos?buscar=&estado=&orden=
-        group.MapGet("/", async (string? buscar, string? estado, string? orden, ConexionDbApi db) =>
+        // GET /api/proyectos?buscar=&estado=&orden= (solo los proyectos donde el usuario es miembro)
+        group.MapGet("/", async (string? buscar, string? estado, string? orden, HttpContext httpContext, ConexionDbApi db) =>
         {
+            var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
             const string sql = @"
                 SELECT
                     p.IdProyecto, p.Codigo, p.Nombre, p.FechaInicio, p.FechaFin, p.Estado,
@@ -58,6 +61,7 @@ public static class ProyectosEndpoints
                 ) av ON av.IdProyecto = p.IdProyecto
                 WHERE (@Buscar IS NULL OR @Buscar = '' OR p.Nombre LIKE CONCAT('%', @Buscar, '%') OR p.Codigo LIKE CONCAT('%', @Buscar, '%'))
                   AND (@Estado IS NULL OR @Estado = '' OR p.Estado = @Estado)
+                  AND EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = p.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)
                 GROUP BY p.IdProyecto, p.Codigo, p.Nombre, p.FechaInicio, p.FechaFin, p.Estado, av.Avance
                 ORDER BY
                     CASE WHEN @Orden = 'inicio' THEN p.FechaInicio END ASC,
@@ -66,14 +70,16 @@ public static class ProyectosEndpoints
                     p.Nombre ASC;";
 
             using var conexion = await db.CrearConexionAbiertaAsync();
-            var filas = await conexion.QueryAsync<ProyectoListaFila>(sql, new { Buscar = buscar, Estado = estado, Orden = orden });
+            var filas = await conexion.QueryAsync<ProyectoListaFila>(sql, new { Buscar = buscar, Estado = estado, Orden = orden, IdUsuarioActual = idUsuarioActual });
             return Results.Ok(filas.Select(MapearListaFila).ToList());
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // GET /api/proyectos/metricas
-        group.MapGet("/metricas", async (ConexionDbApi db) =>
+        // GET /api/proyectos/metricas (solo de los proyectos donde el usuario es miembro)
+        group.MapGet("/metricas", async (HttpContext httpContext, ConexionDbApi db) =>
         {
+            var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
             using var conexion = await db.CrearConexionAbiertaAsync();
             var metricas = await conexion.QuerySingleAsync<ProyectoMetricasDto>(@"
                 SELECT
@@ -81,10 +87,12 @@ public static class ProyectosEndpoints
                     COALESCE(SUM(CASE WHEN Estado = 'Activo' THEN 1 ELSE 0 END), 0) AS Activos,
                     COALESCE(SUM(CASE WHEN Estado = 'Planificado' THEN 1 ELSE 0 END), 0) AS Planificados,
                     COALESCE(SUM(CASE WHEN Estado = 'Cerrado' THEN 1 ELSE 0 END), 0) AS Cerrados
-                FROM Proyectos;");
+                FROM Proyectos p
+                WHERE EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = p.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual);",
+                new { IdUsuarioActual = idUsuarioActual });
             return Results.Ok(metricas);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
         // GET /api/proyectos/usuarios-activos
         group.MapGet("/usuarios-activos", async (ConexionDbApi db) =>
@@ -97,12 +105,18 @@ public static class ProyectosEndpoints
                 ORDER BY Nombre, Apellidos;");
             return Results.Ok(usuarios.ToList());
         })
-        .RequireRoles();
+        .RequireRoles(RolesGestion);
 
-        // GET /api/proyectos/{id:int}
-        group.MapGet("/{id:int}", async (int id, ConexionDbApi db) =>
+        // GET /api/proyectos/{id:int} (solo si el usuario es miembro del proyecto)
+        group.MapGet("/{id:int}", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
             var detalle = await ObtenerDetalleAsync(conexion, id);
             if (detalle is null)
             {
@@ -111,12 +125,17 @@ public static class ProyectosEndpoints
 
             return Results.Ok(detalle);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // GET /api/proyectos/{id:int}/editar
-        group.MapGet("/{id:int}/editar", async (int id, ConexionDbApi db) =>
+        // GET /api/proyectos/{id:int}/editar (solo si el usuario es miembro del proyecto)
+        group.MapGet("/{id:int}/editar", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var proyecto = await conexion.QueryFirstOrDefaultAsync<ProyectoRow>(
                 "SELECT IdProyecto, Codigo, Nombre, Descripcion, FechaInicio, FechaFin, Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;",
@@ -145,9 +164,9 @@ public static class ProyectosEndpoints
                 IdsDevelopers = miembros.Where(m => m.RolProyecto == "Developer").Select(m => m.IdUsuario).ToList()
             });
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // POST /api/proyectos (Requiere rol: Product Owner, Administrador)
+        // POST /api/proyectos (Requiere rol: Product Owner)
         group.MapPost("/", async (
             CrearActualizarProyectoRequest req,
             HttpContext httpContext,
@@ -192,7 +211,7 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // PUT /api/proyectos/{id:int} (Requiere rol: Product Owner, Administrador)
+        // PUT /api/proyectos/{id:int} (Requiere rol: Product Owner)
         group.MapPut("/{id:int}", async (
             int id,
             CrearActualizarProyectoRequest req,
@@ -207,6 +226,12 @@ public static class ProyectosEndpoints
             }
 
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
             using var transaccion = await conexion.BeginTransactionAsync();
 
             var proyectoActual = await conexion.QueryFirstOrDefaultAsync<ProyectoRow>(
@@ -278,7 +303,7 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // POST /api/proyectos/{id:int}/miembros (Requiere rol: Product Owner, Administrador)
+        // POST /api/proyectos/{id:int}/miembros (Requiere rol: Product Owner)
         group.MapPost("/{id:int}/miembros", async (
             int id,
             AgregarMiembroRequest req,
@@ -287,6 +312,11 @@ public static class ProyectosEndpoints
             AuditoriaService auditoria) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var estado = await conexion.QueryFirstOrDefaultAsync<string>(
                 "SELECT Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;", new { IdProyecto = id });
@@ -336,7 +366,7 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // PUT /api/proyectos/{id:int}/miembros/{idUsuario:int} (Requiere rol: Product Owner, Administrador)
+        // PUT /api/proyectos/{id:int}/miembros/{idUsuario:int} (Requiere rol: Product Owner)
         group.MapPut("/{id:int}/miembros/{idUsuario:int}", async (
             int id,
             int idUsuario,
@@ -346,6 +376,11 @@ public static class ProyectosEndpoints
             AuditoriaService auditoria) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var estado = await conexion.QueryFirstOrDefaultAsync<string>(
                 "SELECT Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;", new { IdProyecto = id });
@@ -392,7 +427,7 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // DELETE /api/proyectos/{id:int}/miembros/{idUsuario:int} (Requiere rol: Product Owner, Administrador)
+        // DELETE /api/proyectos/{id:int}/miembros/{idUsuario:int} (Requiere rol: Product Owner)
         group.MapDelete("/{id:int}/miembros/{idUsuario:int}", async (
             int id,
             int idUsuario,
@@ -401,6 +436,11 @@ public static class ProyectosEndpoints
             AuditoriaService auditoria) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var estado = await conexion.QueryFirstOrDefaultAsync<string>(
                 "SELECT Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;", new { IdProyecto = id });
@@ -442,10 +482,16 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // GET /api/proyectos/{id:int}/cierre-resumen (Requiere rol: Product Owner, Administrador)
-        group.MapGet("/{id:int}/cierre-resumen", async (int id, ConexionDbApi db) =>
+        // GET /api/proyectos/{id:int}/cierre-resumen (Requiere rol: Product Owner)
+        group.MapGet("/{id:int}/cierre-resumen", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
             var resumen = await ObtenerResumenCierreAsync(conexion, id);
             if (resumen is null)
             {
@@ -456,7 +502,7 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolesGestion);
 
-        // POST /api/proyectos/{id:int}/cerrar (Requiere rol: Product Owner, Administrador)
+        // POST /api/proyectos/{id:int}/cerrar (Requiere rol: Product Owner)
         group.MapPost("/{id:int}/cerrar", async (
             int id,
             CerrarProyectoRequest req,
@@ -475,6 +521,12 @@ public static class ProyectosEndpoints
             }
 
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
             using var transaccion = await conexion.BeginTransactionAsync();
 
             var proyecto = await conexion.QueryFirstOrDefaultAsync<ProyectoRow>(
@@ -570,7 +622,7 @@ public static class ProyectosEndpoints
 
             return Results.Ok(resultado);
         })
-        .RequireRoles();
+        .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
 
         // GET /api/proyectos/{id:int}/cliente (valida que el usuario autenticado sea miembro del proyecto)
         group.MapGet("/{id:int}/cliente", async (int id, HttpContext httpContext, ConexionDbApi db) =>
@@ -629,7 +681,7 @@ public static class ProyectosEndpoints
                 Miembros = miembros
             });
         })
-        .RequireRoles();
+        .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
     }
 
     private static async Task<ProyectoDetalleDto?> ObtenerDetalleAsync(MySqlConnection conexion, int idProyecto)

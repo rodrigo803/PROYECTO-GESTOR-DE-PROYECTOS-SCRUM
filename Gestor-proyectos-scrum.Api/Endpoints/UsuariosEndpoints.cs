@@ -20,7 +20,7 @@ public static class UsuariosEndpoints
                 "SELECT IdRol, Nombre FROM Roles ORDER BY IdRol;");
             return Results.Ok(roles);
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // GET /api/usuarios?buscar=&idRol=&activo=
         group.MapGet("/", async (string? buscar, int? idRol, bool? activo, ConexionDbApi db) =>
@@ -91,7 +91,7 @@ public static class UsuariosEndpoints
             var usuarios = await conexion.QueryAsync<UsuarioDto>(sql, parametros);
             return Results.Ok(usuarios);
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // GET /api/usuarios/{id:int}
         group.MapGet("/{id:int}", async (int id, ConexionDbApi db) =>
@@ -126,7 +126,7 @@ public static class UsuariosEndpoints
 
             return Results.Ok(usuario);
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // POST /api/usuarios (Requiere rol: Administrador)
         group.MapPost("/", async (
@@ -195,7 +195,7 @@ public static class UsuariosEndpoints
 
             return Results.Created($"/api/usuarios/{nuevoId}", new ApiMessageResponse("Usuario creado correctamente.", nuevoId));
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // PUT /api/usuarios/{id:int} (Requiere rol: Administrador)
         group.MapPut("/{id:int}", async (
@@ -250,8 +250,8 @@ public static class UsuariosEndpoints
             }
 
             // Regla de seguridad: impedir desactivar o cambiar de rol al último Administrador activo
-            var esAdminActivoActual = string.Equals(actual.RolNombre, "Administrador", StringComparison.OrdinalIgnoreCase) && actual.Activo;
-            var dejaDeSerAdminActivo = !string.Equals(nuevoRolNombre, "Administrador", StringComparison.OrdinalIgnoreCase) || !req.Activo;
+            var esAdminActivoActual = string.Equals(actual.RolNombre, RolNombres.Administrador, StringComparison.OrdinalIgnoreCase) && actual.Activo;
+            var dejaDeSerAdminActivo = !string.Equals(nuevoRolNombre, RolNombres.Administrador, StringComparison.OrdinalIgnoreCase) || !req.Activo;
 
             if (esAdminActivoActual && dejaDeSerAdminActivo)
             {
@@ -318,7 +318,7 @@ public static class UsuariosEndpoints
 
             return Results.Ok(new ApiMessageResponse("Usuario actualizado correctamente.", id));
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // PATCH /api/usuarios/{id:int}/rol (Requiere rol: Administrador)
         group.MapPatch("/{id:int}/rol", async (
@@ -351,8 +351,8 @@ public static class UsuariosEndpoints
                 return Results.BadRequest(new ApiErrorResponse("El rol seleccionado no es válido."));
             }
 
-            var esAdminActivoActual = string.Equals(actual.RolNombre, "Administrador", StringComparison.OrdinalIgnoreCase) && actual.Activo;
-            var dejaDeSerAdmin = !string.Equals(nuevoRolNombre, "Administrador", StringComparison.OrdinalIgnoreCase);
+            var esAdminActivoActual = string.Equals(actual.RolNombre, RolNombres.Administrador, StringComparison.OrdinalIgnoreCase) && actual.Activo;
+            var dejaDeSerAdmin = !string.Equals(nuevoRolNombre, RolNombres.Administrador, StringComparison.OrdinalIgnoreCase);
 
             if (esAdminActivoActual && dejaDeSerAdmin)
             {
@@ -379,7 +379,7 @@ public static class UsuariosEndpoints
 
             return Results.Ok(new ApiMessageResponse($"Rol actualizado a '{nuevoRolNombre}'.", id));
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
 
         // PATCH /api/usuarios/{id:int}/estado (Requiere rol: Administrador)
         group.MapPatch("/{id:int}/estado", async (
@@ -403,7 +403,7 @@ public static class UsuariosEndpoints
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el usuario con ID {id}."));
             }
 
-            var esAdminActivoActual = string.Equals(actual.RolNombre, "Administrador", StringComparison.OrdinalIgnoreCase) && actual.Activo;
+            var esAdminActivoActual = string.Equals(actual.RolNombre, RolNombres.Administrador, StringComparison.OrdinalIgnoreCase) && actual.Activo;
             if (esAdminActivoActual && !req.Activo)
             {
                 var otrosAdminsActivos = await ContarOtrosAdministradoresActivosAsync(conexion, id);
@@ -430,7 +430,7 @@ public static class UsuariosEndpoints
 
             return Results.Ok(new ApiMessageResponse($"Usuario {estadoTexto.ToLowerInvariant()} correctamente.", id));
         })
-        .RequireRoles("Administrador");
+        .RequireRoles(RolNombres.Administrador);
     }
 
     private static string? ValidarDatosBase(string? nombre, string? apellidos, string? correo)

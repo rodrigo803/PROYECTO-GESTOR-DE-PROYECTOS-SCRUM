@@ -18,7 +18,8 @@ namespace Gestor_proyectos_scrum.Api.Endpoints;
 /// </summary>
 public static class BacklogEndpoints
 {
-    private static readonly string[] RolesEdicion = { "Administrador", "Product Owner" };
+    private static readonly string[] RolesEdicion = { RolNombres.ProductOwner };
+    private static readonly string[] RolesLectura = { RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador };
     private static readonly string[] PrioridadesValidas = { "Alta", "Media", "Baja" };
     private static readonly string[] EstadosValidos = { "Pendiente", "Lista", "En Sprint", "Terminada" };
     private static readonly Regex CodigoHistoriaRegex = new(@"^HU-\d{2,7}$");
@@ -27,14 +28,14 @@ public static class BacklogEndpoints
     {
         var group = app.MapGroup("/api/backlog").WithTags("HU-04 Product Backlog");
 
-        // GET /api/backlog/proyectos (los que el usuario puede ver: todos si es Administrador, si no solo donde es miembro)
+        // GET /api/backlog/proyectos (solo los proyectos donde el usuario es miembro)
         group.MapGet("/proyectos", async (HttpContext ctx, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
             var proyectos = await ListarProyectosVisiblesAsync(ctx, conexion);
             return Results.Ok(proyectos);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
         // GET /api/backlog/proyectos/{idProyecto}/historias
         group.MapGet("/proyectos/{idProyecto:int}/historias", async (int idProyecto, HttpContext ctx, ConexionDbApi db) =>
@@ -51,7 +52,7 @@ public static class BacklogEndpoints
             var historias = await ListarHistoriasAsync(conexion, idProyecto);
             return Results.Ok(historias);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
         // POST /api/backlog/historias (crear)
         group.MapPost("/historias", async (GuardarHistoriaRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
@@ -233,36 +234,21 @@ public static class BacklogEndpoints
         .RequireRoles(RolesEdicion);
     }
 
-    private static bool EsAdmin(HttpContext ctx) =>
-        string.Equals(ctx.Items[RequireRolesFilter.CurrentUserRoleKey] as string, "Administrador", StringComparison.OrdinalIgnoreCase);
-
-    private static async Task<bool> PuedeAccederAsync(HttpContext ctx, MySqlConnection conexion, int idProyecto)
-    {
-        if (EsAdmin(ctx))
-        {
-            return true;
-        }
-
-        var idUsuario = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
-        var cantidad = await conexion.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM ProyectoMiembros WHERE IdProyecto = @IdProyecto AND IdUsuario = @IdUsuario;",
-            new { IdProyecto = idProyecto, IdUsuario = idUsuario });
-        return cantidad > 0;
-    }
+    private static Task<bool> PuedeAccederAsync(HttpContext ctx, MySqlConnection conexion, int idProyecto) =>
+        MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(ctx));
 
     private static async Task<List<ProyectoBacklogOpcionDto>> ListarProyectosVisiblesAsync(HttpContext ctx, MySqlConnection conexion)
     {
-        var esAdmin = EsAdmin(ctx);
         var idUsuario = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
 
         var proyectos = await conexion.QueryAsync<ProyectoBacklogOpcionDto>(@"
             SELECT p.IdProyecto, p.Codigo, p.Nombre, p.Estado
             FROM Proyectos p
-            WHERE @EsAdmin = 1 OR EXISTS (
+            WHERE EXISTS (
                 SELECT 1 FROM ProyectoMiembros pm WHERE pm.IdProyecto = p.IdProyecto AND pm.IdUsuario = @IdUsuario
             )
             ORDER BY p.Nombre;",
-            new { EsAdmin = esAdmin ? 1 : 0, IdUsuario = idUsuario });
+            new { IdUsuario = idUsuario });
 
         return proyectos.ToList();
     }
@@ -341,9 +327,9 @@ public static class BacklogEndpoints
             return (false, "El orden de prioridad debe ser mayor a 0.", criterios);
         }
 
-        if (req.Estimacion is <= 0)
+        if (req.Estimacion is < 0)
         {
-            return (false, "La estimación debe ser mayor a 0 puntos.", criterios);
+            return (false, "La estimación no puede ser negativa.", criterios);
         }
 
         if (criterios.Any(c => c.Length > 300))
@@ -351,7 +337,8 @@ public static class BacklogEndpoints
             return (false, "Cada criterio de aceptación debe tener máximo 300 caracteres.", criterios);
         }
 
-        if ((req.Estado is "Lista" or "En Sprint") && (criterios.Count == 0 || req.Estimacion is null))
+        // Las historias nuevas inician con estimación 0 ("sin estimar"); null y 0 se tratan igual aquí.
+        if ((req.Estado is "Lista" or "En Sprint") && (criterios.Count == 0 || req.Estimacion is null or <= 0))
         {
             return (false, "Para marcar la historia como Lista o En Sprint necesitas estimación y al menos un criterio de aceptación.", criterios);
         }
