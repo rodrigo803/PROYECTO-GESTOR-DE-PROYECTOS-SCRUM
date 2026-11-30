@@ -5,6 +5,7 @@ using Gestor_proyectos_scrum.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System.Diagnostics;
+using System.Security.Claims;
 
 namespace Gestor_proyectos_scrum.Controllers
 {
@@ -12,23 +13,71 @@ namespace Gestor_proyectos_scrum.Controllers
     {
         private readonly ConexionDb _conexionDb;
         private readonly IWebHostEnvironment _entorno;
+        private readonly ScrumApiClient _apiClient;
+        private readonly ProyectoActivoService _proyectoActivo;
 
-        public HomeController(ConexionDb conexionDb, IWebHostEnvironment entorno)
+        public HomeController(
+            ConexionDb conexionDb,
+            IWebHostEnvironment entorno,
+            ScrumApiClient apiClient,
+            ProyectoActivoService proyectoActivo)
         {
             _conexionDb = conexionDb;
             _entorno = entorno;
+            _apiClient = apiClient;
+            _proyectoActivo = proyectoActivo;
         }
 
         [Authorize(Roles = Permisos.DashboardAcceso)]
-        public IActionResult Index()
+        public async Task<IActionResult> Index()
         {
-            return View();
+            return View(await ConstruirSeleccionProyectoActivoAsync());
         }
 
         [Authorize(Roles = Permisos.VistaCliente)]
-        public IActionResult InicioCliente()
+        public async Task<IActionResult> InicioCliente()
         {
-            return View();
+            return View(await ConstruirSeleccionProyectoActivoAsync());
+        }
+
+        /// <summary>HU-06: el usuario elige con qué proyecto va a trabajar. Se guarda en la sesión
+        /// (ProyectoActivoService) y en Usuarios.IdUltimoProyecto, para recordarlo entre sesiones.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = Permisos.ProductOwner + "," + Permisos.ScrumMaster + "," + Permisos.Desarrollador)]
+        public async Task<IActionResult> ElegirProyecto(int idProyecto, string? returnUrl)
+        {
+            var resultado = await _apiClient.EstablecerUltimoProyectoAsync(idProyecto);
+            if (!resultado.Exito)
+            {
+                TempData["Error"] = resultado.Error ?? "No se pudo establecer el proyecto activo.";
+            }
+            else
+            {
+                _proyectoActivo.Establecer(idProyecto);
+                TempData["Mensaje"] = "Proyecto activo actualizado.";
+            }
+
+            if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+            {
+                return LocalRedirect(returnUrl);
+            }
+
+            var rol = User.FindFirst(ClaimTypes.Role)?.Value ?? string.Empty;
+            return Permisos.EsVistaCliente(rol)
+                ? RedirectToAction(nameof(InicioCliente))
+                : RedirectToAction(nameof(Index));
+        }
+
+        private async Task<SeleccionProyectoActivoViewModel> ConstruirSeleccionProyectoActivoAsync()
+        {
+            var resultado = await _apiClient.ObtenerProyectosClienteAsync();
+            return new SeleccionProyectoActivoViewModel
+            {
+                Proyectos = resultado.Datos ?? new List<ProyectoClienteItem>(),
+                IdProyectoActivo = _proyectoActivo.IdProyecto,
+                Error = resultado.Exito ? null : resultado.Error
+            };
         }
 
         /// <summary>

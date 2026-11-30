@@ -624,6 +624,31 @@ public static class ProyectosEndpoints
         })
         .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
 
+        // GET /api/proyectos/{id:int}/activo-resumen (barra superior: proyecto + Sprint activo con su meta)
+        group.MapGet("/{id:int}/activo-resumen", async (int id, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var resumen = await conexion.QueryFirstOrDefaultAsync<ProyectoActivoResumenDto>(@"
+                SELECT
+                    p.IdProyecto, p.Codigo, p.Nombre,
+                    (SELECT s.Nombre FROM Sprints s WHERE s.IdProyecto = p.IdProyecto AND s.Estado = 'Activo' LIMIT 1) AS SprintActivoNombre,
+                    (SELECT s.Objetivo FROM Sprints s WHERE s.IdProyecto = p.IdProyecto AND s.Estado = 'Activo' LIMIT 1) AS SprintActivoObjetivo
+                FROM Proyectos p
+                WHERE p.IdProyecto = @IdProyecto;",
+                new { IdProyecto = id });
+
+            return resumen is null
+                ? Results.NotFound(new ApiErrorResponse($"No se encontró el proyecto con ID {id}."))
+                : Results.Ok(resumen);
+        })
+        .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
+
         // GET /api/proyectos/{id:int}/cliente (valida que el usuario autenticado sea miembro del proyecto)
         group.MapGet("/{id:int}/cliente", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {

@@ -15,10 +15,12 @@ namespace Gestor_proyectos_scrum.Controllers;
 public class AccesoController : Controller
 {
     private readonly ScrumApiClient _apiClient;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public AccesoController(ScrumApiClient apiClient)
+    public AccesoController(ScrumApiClient apiClient, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
+        _proyectoActivo = proyectoActivo;
     }
 
     [HttpGet]
@@ -62,6 +64,15 @@ public class AccesoController : Controller
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)));
 
+        if (usuario.IdUltimoProyecto.HasValue)
+        {
+            _proyectoActivo.Establecer(usuario.IdUltimoProyecto.Value);
+        }
+        else
+        {
+            _proyectoActivo.Limpiar();
+        }
+
         if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
         {
             return LocalRedirect(returnUrl);
@@ -70,17 +81,26 @@ public class AccesoController : Controller
         return RedirectToInicio(usuario.RolNombre);
     }
 
-    /// <summary>La vista depende del rol: Desarrollador va directo a su inicio cliente, el resto a Home/Index.</summary>
-    private IActionResult RedirectToInicio(string rol) =>
-        Permisos.EsVistaCliente(rol)
+    /// <summary>La vista depende del rol: Administrador va directo a Usuarios (es lo único que
+    /// gestiona), Desarrollador a su inicio cliente, y PO/SM al Dashboard (Home/Index).</summary>
+    private IActionResult RedirectToInicio(string rol)
+    {
+        if (rol == Permisos.Administrador)
+        {
+            return RedirectToAction("Index", "Usuarios");
+        }
+
+        return Permisos.EsVistaCliente(rol)
             ? RedirectToAction("InicioCliente", "Home")
             : RedirectToAction("Index", "Home");
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Salir()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        _proyectoActivo.Limpiar();
         return RedirectToAction(nameof(Index));
     }
 

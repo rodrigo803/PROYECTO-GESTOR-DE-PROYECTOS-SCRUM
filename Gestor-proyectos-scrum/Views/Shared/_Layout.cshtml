@@ -54,12 +54,7 @@
             <!-- Chip de estado del Sprint y Perfil -->
             <div class="d-flex align-items-center gap-3">
 
-                <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 bg-dark-subtle rounded-pill border border-secondary border-opacity-25 text-light text-opacity-75 small">
-                    <span class="status-dot bg-success"></span>
-                    <span>Sprint 1 en curso</span>
-                    <span class="text-secondary">|</span>
-                    <span class="fw-medium text-info">Día 9 de 14</span>
-                </div>
+                @await Component.InvokeAsync("ProyectoActivoBarra")
 
                 <!-- Perfil Administrador -->
                 <div class="dropdown">

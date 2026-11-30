@@ -99,6 +99,11 @@ public class CambiarEstadoUsuarioRequest
     public bool Activo { get; set; }
 }
 
+public class CambiarUltimoProyectoRequest
+{
+    public int IdProyecto { get; set; }
+}
+
 // =========================================================================
 // HU-05: GESTIÓN DE SPRINTS
 // =========================================================================

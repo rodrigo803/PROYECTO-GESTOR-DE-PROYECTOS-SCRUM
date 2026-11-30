@@ -56,6 +56,15 @@ public class SprintResumenDto
     public string Estado { get; set; } = string.Empty;
 }
 
+public class ProyectoActivoResumenDto
+{
+    public int IdProyecto { get; set; }
+    public string Codigo { get; set; } = string.Empty;
+    public string Nombre { get; set; } = string.Empty;
+    public string? SprintActivoNombre { get; set; }
+    public string? SprintActivoObjetivo { get; set; }
+}
+
 public class AuditoriaDto
 {
     public string Usuario { get; set; } = string.Empty;

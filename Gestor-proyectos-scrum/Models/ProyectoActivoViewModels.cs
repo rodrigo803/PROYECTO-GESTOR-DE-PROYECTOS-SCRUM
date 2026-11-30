@@ -1,0 +1,22 @@
+namespace Gestor_proyectos_scrum.Models;
+
+/// <summary>HU-06: pantalla del Dashboard donde el usuario elige con qué proyecto va a trabajar.</summary>
+public class SeleccionProyectoActivoViewModel
+{
+    public List<ProyectoClienteItem> Proyectos { get; set; } = new();
+    public int? IdProyectoActivo { get; set; }
+    public string? Error { get; set; }
+
+    public ProyectoClienteItem? ProyectoActivo =>
+        IdProyectoActivo.HasValue ? Proyectos.FirstOrDefault(p => p.IdProyecto == IdProyectoActivo.Value) : null;
+}
+
+/// <summary>HU-06: resumen del proyecto y Sprint activo para la barra superior (_BarraProyectoActivo).</summary>
+public class ProyectoActivoResumenViewModel
+{
+    public int IdProyecto { get; set; }
+    public string Codigo { get; set; } = string.Empty;
+    public string Nombre { get; set; } = string.Empty;
+    public string? SprintActivoNombre { get; set; }
+    public string? SprintActivoObjetivo { get; set; }
+}

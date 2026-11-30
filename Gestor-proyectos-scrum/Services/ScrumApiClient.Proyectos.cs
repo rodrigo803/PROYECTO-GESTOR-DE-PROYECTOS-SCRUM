@@ -58,4 +58,7 @@ public partial class ScrumApiClient
 
     public Task<ApiResult<ProyectoClienteDetalleViewModel>> ObtenerDetalleClienteProyectoAsync(int id) =>
         EnviarAsync<ProyectoClienteDetalleViewModel>(HttpMethod.Get, $"api/proyectos/{id}/cliente");
+
+    public Task<ApiResult<ProyectoActivoResumenViewModel>> ObtenerResumenProyectoActivoAsync(int id) =>
+        EnviarAsync<ProyectoActivoResumenViewModel>(HttpMethod.Get, $"api/proyectos/{id}/activo-resumen");
 }

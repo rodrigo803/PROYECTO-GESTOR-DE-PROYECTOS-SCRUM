@@ -12,6 +12,25 @@ public static class UsuariosEndpoints
     {
         var group = app.MapGroup("/api/usuarios").WithTags("HU-02 Usuarios");
 
+        // PATCH /api/usuarios/mi-ultimo-proyecto (cualquier rol con proyectos propios; HU-06 proyecto activo)
+        group.MapPatch("/mi-ultimo-proyecto", async (CambiarUltimoProyectoRequest req, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, req.IdProyecto, idUsuarioActual))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            await conexion.ExecuteAsync(
+                "UPDATE Usuarios SET IdUltimoProyecto = @IdProyecto WHERE IdUsuario = @IdUsuario;",
+                new { req.IdProyecto, IdUsuario = idUsuarioActual });
+
+            return Results.Ok(new ApiMessageResponse("Proyecto activo actualizado.", req.IdProyecto));
+        })
+        .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
+
         // GET /api/usuarios/roles
         group.MapGet("/roles", async (ConexionDbApi db) =>
         {

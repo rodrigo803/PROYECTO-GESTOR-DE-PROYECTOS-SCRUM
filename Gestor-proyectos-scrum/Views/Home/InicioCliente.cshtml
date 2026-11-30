@@ -1,3 +1,4 @@
+@model SeleccionProyectoActivoViewModel
 @{
     ViewData["Title"] = "Inicio";
     Layout = "_LayoutCliente";
@@ -12,8 +13,10 @@
 <div class="p-4 p-lg-5 mb-4 rounded-4 text-white shadow-sm" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%);">
     <h1 class="display-6 fw-bold mb-2">Bienvenido a SCRUM Manager</h1>
     <p class="lead text-light text-opacity-75 mb-0" style="font-size: 1.05rem;">
-        Consulta el progreso de tus proyectos y accede a tus módulos desde el menú lateral.
+        Elige con qué proyecto vas a trabajar. Compromiso del Sprint y Mis Tareas usarán ese proyecto activo.
     </p>
 </div>
+
+@await Html.PartialAsync("_SeleccionProyectoActivo", Model)
 
 <p class="text-muted small">Esta vista se irá completando a medida que cada módulo quede disponible.</p>

@@ -1,4 +1,5 @@
-﻿@{
+﻿@model SeleccionProyectoActivoViewModel
+@{
     ViewData["Title"] = "Dashboard";
 }
 
@@ -17,8 +18,10 @@
     </span>
     <h1 class="display-6 fw-bold mb-2">Bienvenido a SCRUM Manager</h1>
     <p class="lead text-light text-opacity-75 mb-0" style="font-size: 1.05rem;">
-        Supervisa el rendimiento de los sprints, planifica nuevas iteraciones y gestiona las tareas del equipo de desarrollo.
+        Elige con qué proyecto vas a trabajar. Backlog, Sprints, Planificación y Tareas usarán ese proyecto activo.
     </p>
 </div>
+
+@await Html.PartialAsync("_SeleccionProyectoActivo", Model)
 
 <p class="text-muted small">Los indicadores y accesos del equipo se irán conectando aquí a medida que cada módulo quede disponible.</p>
