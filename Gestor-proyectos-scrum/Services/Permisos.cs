@@ -81,6 +81,11 @@ public static class Permisos
     // Fase 6 (Parte B): Avance del Sprint, solo lectura para PO y SM.
     public const string AvanceVer = ProductOwner + "," + ScrumMaster;
 
+    // Fase 8: Alertas del Dashboard. Las ve PO, SM y Desarrollador (cada uno las suyas);
+    // solo PO o SM editan los días de anticipación/impedimento sin resolver del proyecto.
+    public const string AlertasVer = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
+    public const string AlertasGestionar = ProductOwner + "," + ScrumMaster;
+
     /// <summary>Para los enlaces del sidebar: true si el rol es de la vista administrativa.</summary>
     public static bool EsVistaAdministrativa(string rol) => rol is Administrador or ProductOwner or ScrumMaster;
 

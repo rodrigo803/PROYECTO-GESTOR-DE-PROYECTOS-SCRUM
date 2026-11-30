@@ -24,6 +24,16 @@
 
 @await Html.PartialAsync("_SeleccionProyectoActivo", Model)
 
+@if (Model.Alertas is not null)
+{
+    @await Html.PartialAsync("_Alertas", Model.Alertas, new ViewDataDictionary(ViewData)
+    {
+        ["IdProyecto"] = Model.IdProyectoActivo,
+        ["PuedeEditar"] = true,
+        ["EsVistaCliente"] = false
+    })
+}
+
 @if (Model.Proyeccion is not null)
 {
     var p = Model.Proyeccion;

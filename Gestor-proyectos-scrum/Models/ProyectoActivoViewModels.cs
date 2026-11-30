@@ -10,6 +10,9 @@ public class SeleccionProyectoActivoViewModel
     /// <summary>Fase 3: proyección de entrega del proyecto activo (solo PO/SM; null para Desarrollador).</summary>
     public ProyeccionEntregaViewModel? Proyeccion { get; set; }
 
+    /// <summary>Fase 8: alertas del proyecto activo (del proyecto para PO/SM; solo propias para Desarrollador).</summary>
+    public AlertasViewModel? Alertas { get; set; }
+
     public ProyectoClienteItem? ProyectoActivo =>
         IdProyectoActivo.HasValue ? Proyectos.FirstOrDefault(p => p.IdProyecto == IdProyectoActivo.Value) : null;
 }

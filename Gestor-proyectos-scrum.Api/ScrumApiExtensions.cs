@@ -98,6 +98,7 @@ public static class ScrumApiExtensions
         app.MapPlanningPokerEndpoints();
         app.MapAvanceEndpoints();
         app.MapMicrotareasEndpoints();
+        app.MapAlertasEndpoints();
 
         return app;
     }

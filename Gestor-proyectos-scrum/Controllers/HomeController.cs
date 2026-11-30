@@ -37,6 +37,7 @@ namespace Gestor_proyectos_scrum.Controllers
             if (modelo.IdProyectoActivo.HasValue)
             {
                 modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(modelo.IdProyectoActivo.Value)).Datos;
+                modelo.Alertas = (await _apiClient.ObtenerAlertasAsync(modelo.IdProyectoActivo.Value)).Datos;
             }
 
             return View(modelo);
@@ -45,7 +46,31 @@ namespace Gestor_proyectos_scrum.Controllers
         [Authorize(Roles = Permisos.VistaCliente)]
         public async Task<IActionResult> InicioCliente()
         {
-            return View(await ConstruirSeleccionProyectoActivoAsync());
+            var modelo = await ConstruirSeleccionProyectoActivoAsync();
+
+            // Fase 8: alertas propias del Desarrollador en el proyecto activo.
+            if (modelo.IdProyectoActivo.HasValue)
+            {
+                modelo.Alertas = (await _apiClient.ObtenerAlertasAsync(modelo.IdProyectoActivo.Value)).Datos;
+            }
+
+            return View(modelo);
+        }
+
+        /// <summary>Fase 8: PO o SM editan los días de anticipación/impedimento sin resolver del proyecto activo.</summary>
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        [Authorize(Roles = Permisos.AlertasGestionar)]
+        public async Task<IActionResult> EditarParametrosAlerta(EditarParametrosAlertaViewModel model)
+        {
+            var resultado = await _apiClient.EditarParametrosAlertaAsync(
+                model.IdProyecto, model.DiasAnticipacionVencimiento, model.DiasImpedimentoSinResolver);
+
+            TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+                ? "Parámetros de alerta actualizados correctamente."
+                : resultado.Error ?? "No fue posible actualizar los parámetros de alerta.";
+
+            return RedirectToAction(nameof(Index));
         }
 
         /// <summary>HU-06: el usuario elige con qué proyecto va a trabajar. Se guarda en la sesión
