@@ -48,4 +48,10 @@ public class UsuarioActual
 
     /// <summary>Fase 4a: priorizar, asignar responsable, marcar "llevar a reunión" y resolver impedimentos.</summary>
     public bool PuedeGestionarImpedimentos() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ImpedimentosGestionar);
+
+    /// <summary>Fase 5a: crear, editar, cancelar reuniones y registrar asistencia.</summary>
+    public bool PuedeGestionarReuniones() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ReunionesGestionar);
+
+    /// <summary>Fase 5a: aprobar o rechazar criterios de aceptación en una reunión de Refinamiento.</summary>
+    public bool PuedeAprobarCriterios() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.CriteriosAprobar);
 }

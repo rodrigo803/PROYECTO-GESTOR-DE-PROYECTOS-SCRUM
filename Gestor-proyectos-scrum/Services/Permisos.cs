@@ -61,6 +61,13 @@ public static class Permisos
     public const string ImpedimentosGestionar = ScrumMaster;
     public const string ImpedimentosReportar = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
 
+    // Fase 5a: Reuniones (HU-08). PO y SM crean/editan/cancelan y registran asistencia; el
+    // Desarrollador solo ve sus reuniones (vista cliente). Dentro de una reunión de Refinamiento,
+    // solo el Product Owner aprueba o rechaza los criterios de aceptación Pendientes.
+    public const string ReunionesVer = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
+    public const string ReunionesGestionar = ProductOwner + "," + ScrumMaster;
+    public const string CriteriosAprobar = ProductOwner;
+
     // Dashboard (elegir el proyecto activo): todo el que tiene proyectos propios. El Administrador
     // no tiene proyectos (solo gestiona Usuarios), así que no entra aquí.
     public const string DashboardAcceso = ProductOwner + "," + ScrumMaster;

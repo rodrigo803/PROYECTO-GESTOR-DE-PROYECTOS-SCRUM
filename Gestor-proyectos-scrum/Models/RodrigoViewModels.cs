@@ -59,6 +59,10 @@ public class PerfilActivoViewModel
 
     // Fase 4a: Impedimentos. El Scrum Master prioriza/asigna/resuelve; PO solo ve.
     public bool PuedeGestionarImpedimentos => EsScrumMaster;
+
+    // Fase 5a: Reuniones. PO y SM gestionan; solo el PO aprueba/rechaza criterios en Refinamiento.
+    public bool PuedeGestionarReuniones => EsProductOwner || EsScrumMaster;
+    public bool PuedeAprobarCriterios => EsProductOwner;
 }
 
 // =========================================================================
