@@ -31,7 +31,15 @@ namespace Gestor_proyectos_scrum.Controllers
         [Authorize(Roles = Permisos.DashboardAcceso)]
         public async Task<IActionResult> Index()
         {
-            return View(await ConstruirSeleccionProyectoActivoAsync());
+            var modelo = await ConstruirSeleccionProyectoActivoAsync();
+
+            // Fase 3: proyección de entrega del proyecto activo, solo para PO/SM (DashboardAcceso).
+            if (modelo.IdProyectoActivo.HasValue)
+            {
+                modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(modelo.IdProyectoActivo.Value)).Datos;
+            }
+
+            return View(modelo);
         }
 
         [Authorize(Roles = Permisos.VistaCliente)]

@@ -57,6 +57,35 @@
     </div>
 </div>
 
+@if (Model.Proyeccion is not null)
+{
+    var p = Model.Proyeccion;
+    <div class="card-custom p-3 mb-4">
+        <div class="d-flex flex-wrap align-items-center gap-4">
+            <div class="fw-semibold text-dark"><i class="bi bi-graph-up-arrow me-1"></i>Proyección de entrega:</div>
+            <div class="small"><span class="text-muted">Pendiente:</span> <strong>@p.PuntosPendientes pts</strong></div>
+            <div class="small"><span class="text-muted">Capacidad/Sprint:</span> <strong>@p.CapacidadPorSprint pts</strong></div>
+            @if (p.PuntosPendientes <= 0)
+            {
+                <div class="small text-success"><i class="bi bi-check-circle me-1"></i>Sin puntos pendientes</div>
+            }
+            else if (!p.TieneCapacidad)
+            {
+                <div class="small text-danger"><i class="bi bi-exclamation-triangle me-1"></i>Sin desarrolladores con capacidad definida</div>
+            }
+            else
+            {
+                <div class="small"><span class="text-muted">Sprints necesarios:</span> <strong>@p.SprintsNecesarios</strong></div>
+                <div class="small"><span class="text-muted">Entrega estimada:</span> <strong>@p.FechaEstimadaEntrega?.ToString("dd/MM/yyyy")</strong></div>
+            }
+            @if (p.HistoriasSinEstimar > 0)
+            {
+                <div class="small text-muted">(@p.HistoriasSinEstimar historia(s) sin estimar, no incluidas)</div>
+            }
+        </div>
+    </div>
+}
+
 @{
     <!-- Selector de Sprint (el proyecto es el proyecto activo) -->
     <div class="card-custom p-3 mb-4">

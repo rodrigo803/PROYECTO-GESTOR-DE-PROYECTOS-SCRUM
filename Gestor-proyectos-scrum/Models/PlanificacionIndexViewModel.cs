@@ -17,4 +17,7 @@ public class PlanificacionIndexViewModel
     public int PuntosComprometidos { get; set; }
 
     public List<HistoriaNoTerminadaItem> HistoriasNoTerminadas { get; set; } = new();
+
+    /// <summary>Fase 3: proyección de entrega del proyecto activo.</summary>
+    public ProyeccionEntregaViewModel? Proyeccion { get; set; }
 }

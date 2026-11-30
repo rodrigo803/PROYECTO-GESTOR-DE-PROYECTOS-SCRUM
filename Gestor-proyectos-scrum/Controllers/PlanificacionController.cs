@@ -50,6 +50,7 @@ public class PlanificacionController : Controller
 
         modelo.IdSprint = idSprint;
         modelo.HistoriasNoTerminadas = (await _apiClient.ObtenerHistoriasNoTerminadasAsync(idProyecto.Value)).Datos ?? new List<HistoriaNoTerminadaItem>();
+        modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(idProyecto.Value)).Datos;
 
         if (idSprint is null)
         {
