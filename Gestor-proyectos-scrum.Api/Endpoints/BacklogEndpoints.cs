@@ -62,6 +62,7 @@ public static class BacklogEndpoints
             {
                 return Results.BadRequest(new ApiErrorResponse(error));
             }
+            req.Estimacion ??= 0; // la columna es NOT NULL DEFAULT 0; "sin estimar" se guarda como 0.
 
             using var conexion = await db.CrearConexionAbiertaAsync();
 
@@ -106,6 +107,7 @@ public static class BacklogEndpoints
             {
                 return Results.BadRequest(new ApiErrorResponse(error));
             }
+            req.Estimacion ??= 0; // la columna es NOT NULL DEFAULT 0; "sin estimar" se guarda como 0.
 
             using var conexion = await db.CrearConexionAbiertaAsync();
 
