@@ -226,6 +226,13 @@ constraint fk_Notificaciones_IdUsuario foreign key (IdUsuario) references Usuari
 ) engine = InnoDB default charset = utf8mb4;
 
 -- =========================================================
+-- 13) Impedimentos: marcar si se debe llevar a la reunión del Sprint (Fase 4a)
+-- =========================================================
+
+alter table Impedimentos
+  add column LlevarAReunion boolean not null default false after FechaResolucion;
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.

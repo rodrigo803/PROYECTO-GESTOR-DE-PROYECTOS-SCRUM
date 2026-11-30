@@ -169,6 +169,8 @@ FechaReporte datetime not null default current_timestamp,
 CausaRaiz varchar(300) null,
 Solucion varchar(500) null,
 FechaResolucion datetime null,
+-- Fase 4a: el Scrum Master marca si el impedimento se debe tratar en la próxima reunión del Sprint.
+LlevarAReunion boolean not null default false,
 constraint ck_Impedimentos_ResueltoDocumentado check (Estado <> 'Resuelto' or (CausaRaiz is not null and Solucion is not null and FechaResolucion is not null)),
 constraint ck_Impedimentos_ConResponsable check (Estado = 'Abierto' or IdResponsable is not null),
 constraint fk_Impedimentos_IdSprint foreign key (IdSprint) references Sprints (IdSprint),
