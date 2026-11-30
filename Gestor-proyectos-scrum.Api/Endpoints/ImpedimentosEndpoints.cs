@@ -102,6 +102,44 @@ public static class ImpedimentosEndpoints
         })
         .RequireRoles(RolesLectura);
 
+        // GET /api/impedimentos/por-tarea/{idTarea:int} (Fase 7: para "Mis Tareas" del Desarrollador,
+        // ve el estado -Abierto/En atención/Resuelto- y el comentario de resolución de SUS tareas)
+        group.MapGet("/por-tarea/{idTarea:int}", async (int idTarea, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            var tarea = await conexion.QueryFirstOrDefaultAsync<(int IdProyecto, int? IdResponsable)>(
+                @"select s.IdProyecto, t.IdResponsable
+                  from Tareas t
+                  join SprintHistorias sh on sh.IdSprintHistoria = t.IdSprintHistoria
+                  join Sprints s on s.IdSprint = sh.IdSprint
+                  where t.IdTarea = @IdTarea;",
+                new { IdTarea = idTarea });
+
+            if (tarea.IdProyecto == 0)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la tarea con ID {idTarea}."));
+            }
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, tarea.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (RequireRolesFilter.ObtenerRolUsuarioActual(httpContext) == RolNombres.Desarrollador && tarea.IdResponsable != idActor)
+            {
+                return Results.Json(new ApiErrorResponse("Solo puedes ver los impedimentos de tus propias tareas."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var impedimentos = await conexion.QueryAsync<ImpedimentoDto>(
+                SqlImpedimentoBase + " WHERE i.IdTarea = @IdTarea ORDER BY i.FechaReporte DESC;",
+                new { IdTarea = idTarea });
+
+            return Results.Ok(impedimentos.ToList());
+        })
+        .RequireRoles(RolesRegistrar);
+
         // GET /api/impedimentos/{id:int} (detalle con historial de SeguimientoImpedimentos)
         group.MapGet("/{id:int}", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {

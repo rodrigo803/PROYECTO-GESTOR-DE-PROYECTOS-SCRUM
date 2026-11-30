@@ -222,9 +222,15 @@ public static class TareasEndpoints
                 return Results.NotFound(new ApiErrorResponse($"No se encontró la tarea con ID {id}."));
             }
 
-            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, tarea.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            var idActorDetalle = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, tarea.IdProyecto, idActorDetalle))
             {
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (RequireRolesFilter.ObtenerRolUsuarioActual(httpContext) == RolNombres.Desarrollador && tarea.IdResponsable != idActorDetalle)
+            {
+                return Results.Json(new ApiErrorResponse("Solo puedes ver el detalle de tus propias tareas."), statusCode: StatusCodes.Status403Forbidden);
             }
 
             const string sqlAvances = @"
@@ -305,7 +311,7 @@ public static class TareasEndpoints
                 ImpedimentosSprint = impedimentosSprint
             });
         })
-        .RequireRoles(RolesLectura);
+        .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
 
         // POST /api/tareas (Requiere rol: Scrum Master)
         group.MapPost("/", async (
