@@ -8,9 +8,6 @@ public partial class ScrumApiClient
     // HU-04: ENDPOINTS DE PRODUCT BACKLOG
     // =========================================================================
 
-    public Task<ApiResult<List<ProyectoOpcion>>> ObtenerProyectosBacklogAsync() =>
-        EnviarAsync<List<ProyectoOpcion>>(HttpMethod.Get, "api/backlog/proyectos");
-
     public Task<ApiResult<List<HistoriaDto>>> ObtenerHistoriasBacklogAsync(int idProyecto) =>
         EnviarAsync<List<HistoriaDto>>(HttpMethod.Get, $"api/backlog/proyectos/{idProyecto}/historias");
 

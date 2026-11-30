@@ -4,6 +4,5 @@ namespace Gestor_proyectos_scrum.Models;
 public class BacklogVista
 {
     public int ProyectoId { get; set; }
-    public List<ProyectoOpcion> Proyectos { get; set; } = new();
     public List<HistoriaDto> Historias { get; set; } = new();
 }
