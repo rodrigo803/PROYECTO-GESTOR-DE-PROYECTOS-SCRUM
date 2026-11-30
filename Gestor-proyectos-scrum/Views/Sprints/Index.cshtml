@@ -4,7 +4,7 @@
     var puedeGestionar = Model.PerfilActual.PuedeGestionarSprints;
     var proyectosAbiertos = Model.Proyectos.Where(p => !string.Equals(p.Estado, "Cerrado", StringComparison.OrdinalIgnoreCase)).ToList();
     var returnUrl = Context.Request.Path + Context.Request.QueryString;
-    var hayFiltros = Model.IdProyectoFiltro.HasValue || !string.IsNullOrWhiteSpace(Model.EstadoFiltro) || !string.IsNullOrWhiteSpace(Model.Buscar);
+    var hayFiltros = !string.IsNullOrWhiteSpace(Model.EstadoFiltro) || !string.IsNullOrWhiteSpace(Model.Buscar);
 }
 
 @section Styles {
@@ -125,16 +125,6 @@
                 <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
                 <input type="text" name="buscar" value="@Model.Buscar" class="form-control border-start-0" placeholder="Filtrar sprints..." aria-label="Buscar sprint" />
             </div>
-
-            <select name="idProyecto" class="form-select form-select-sm filter-select-scrum" style="width: auto;" onchange="this.form.submit()">
-                <option value="">Todos los proyectos</option>
-                @foreach (var p in Model.Proyectos)
-                {
-                    <option value="@p.IdProyecto" selected="@(Model.IdProyectoFiltro == p.IdProyecto ? "selected" : null)">
-                        @p.Codigo — @p.Nombre
-                    </option>
-                }
-            </select>
 
             <select name="estado" class="form-select form-select-sm filter-select-scrum" style="width: auto;" onchange="this.form.submit()">
                 <option value="">Todos los estados</option>
@@ -379,25 +369,16 @@
                     @Html.AntiForgeryToken()
                     <div class="modal-body p-4">
                         <div class="row g-3">
-                            <!-- Proyecto -->
+                            <!-- Proyecto (siempre el proyecto activo; no hay selector) -->
                             <div class="col-12">
-                                <label class="form-label fw-semibold text-dark">Proyecto <span class="text-danger">*</span></label>
-                                <select name="IdProyecto"
-                                        id="crearSprintIdProyecto"
-                                        class="form-select"
-                                        required
-                                        data-msg-required="Seleccione el proyecto al que pertenece el Sprint."
-                                        onchange="ajustarFechasProyectoModal()">
-                                    @foreach (var p in proyectosAbiertos)
-                                    {
-                                        <option value="@p.IdProyecto"
-                                                data-inicio="@p.FechaInicio.ToString("yyyy-MM-dd")"
-                                                data-fin="@p.FechaFin.ToString("yyyy-MM-dd")"
-                                                selected="@(Model.IdProyectoFiltro == p.IdProyecto ? "selected" : null)">
-                                            @p.Codigo — @p.Nombre (Vigencia: @p.FechaInicio.ToString("dd/MM/yyyy") al @p.FechaFin.ToString("dd/MM/yyyy"))
-                                        </option>
-                                    }
-                                </select>
+                                <label class="form-label fw-semibold text-dark">Proyecto</label>
+                                @{ var proyectoActivoSprint = proyectosAbiertos.FirstOrDefault(); }
+                                <input type="text" class="form-control bg-light" readonly
+                                       value="@(proyectoActivoSprint is null ? "—" : $"{proyectoActivoSprint.Codigo} — {proyectoActivoSprint.Nombre} (Vigencia: {proyectoActivoSprint.FechaInicio:dd/MM/yyyy} al {proyectoActivoSprint.FechaFin:dd/MM/yyyy})")" />
+                                <input type="hidden" name="IdProyecto" id="crearSprintIdProyecto"
+                                       value="@(proyectoActivoSprint?.IdProyecto ?? 0)"
+                                       data-inicio="@(proyectoActivoSprint?.FechaInicio.ToString("yyyy-MM-dd"))"
+                                       data-fin="@(proyectoActivoSprint?.FechaFin.ToString("yyyy-MM-dd"))" />
                             </div>
 
                             <!-- 1. Nombre del Sprint -->
@@ -745,11 +726,10 @@
         }
 
         function ajustarFechasProyectoModal() {
-            const sel = document.getElementById('crearSprintIdProyecto');
-            if (!sel || sel.selectedIndex < 0) return;
-            const opt = sel.options[sel.selectedIndex];
-            const minDate = opt.getAttribute('data-inicio');
-            const maxDate = opt.getAttribute('data-fin');
+            const campoProyecto = document.getElementById('crearSprintIdProyecto');
+            if (!campoProyecto) return;
+            const minDate = campoProyecto.getAttribute('data-inicio');
+            const maxDate = campoProyecto.getAttribute('data-fin');
             const inputInicio = document.getElementById('sprintFechaInicio');
             const inputFin = document.getElementById('sprintFechaFin');
             if (minDate && maxDate && inputInicio && inputFin) {
