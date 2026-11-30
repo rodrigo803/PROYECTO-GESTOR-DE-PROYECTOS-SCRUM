@@ -11,9 +11,6 @@ public partial class ScrumApiClient
 {
     // ---------- Gestión ----------
 
-    public Task<ApiResult<List<ProyectoOpcion>>> ObtenerProyectosAbiertosAsync() =>
-        EnviarAsync<List<ProyectoOpcion>>(HttpMethod.Get, "api/planificacion/proyectos");
-
     public Task<ApiResult<List<SprintOpcion>>> ObtenerSprintsPlanificablesAsync(int idProyecto) =>
         EnviarAsync<List<SprintOpcion>>(HttpMethod.Get, $"api/planificacion/proyectos/{idProyecto}/sprints");
 
@@ -30,9 +27,6 @@ public partial class ScrumApiClient
         EnviarAsync<List<HistoriaComprometidaItem>>(HttpMethod.Get, $"api/planificacion/sprints/{idSprint}/comprometidas");
 
     // ---------- Cliente ----------
-
-    public Task<ApiResult<List<ProyectoOpcion>>> ObtenerProyectosDeMiembroAsync() =>
-        EnviarAsync<List<ProyectoOpcion>>(HttpMethod.Get, "api/planificacion/cliente/proyectos");
 
     public Task<ApiResult<List<SprintOpcion>>> ObtenerSprintsDelProyectoClienteAsync(int idProyecto) =>
         EnviarAsync<List<SprintOpcion>>(HttpMethod.Get, $"api/planificacion/cliente/proyectos/{idProyecto}/sprints");

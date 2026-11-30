@@ -16,31 +16,26 @@ public class PlanificacionController : Controller
 {
     private readonly ScrumApiClient _apiClient;
     private readonly UsuarioActual _usuarioActual;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public PlanificacionController(ScrumApiClient apiClient, UsuarioActual usuarioActual)
+    public PlanificacionController(ScrumApiClient apiClient, UsuarioActual usuarioActual, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
         _usuarioActual = usuarioActual;
+        _proyectoActivo = proyectoActivo;
     }
 
     [Authorize(Roles = Permisos.PlanificacionVer)]
-    public async Task<IActionResult> Index(int? idProyecto, int? idSprint)
+    public async Task<IActionResult> Index(int? idSprint)
     {
-        var proyectosRes = await _apiClient.ObtenerProyectosAbiertosAsync();
-        var proyectos = proyectosRes.Datos ?? new List<ProyectoOpcion>();
-
-        var modelo = new PlanificacionIndexViewModel { Proyectos = proyectos };
-
-        if (proyectos.Count == 0)
+        var idProyectoActivo = _proyectoActivo.IdProyecto;
+        if (idProyectoActivo is null)
         {
-            return View(modelo);
+            return RedirectToAction("Index", "Home");
         }
 
-        if (idProyecto is null || !proyectos.Any(p => p.IdProyecto == idProyecto))
-        {
-            idProyecto = proyectos.FirstOrDefault(p => p.Estado == "Activo")?.IdProyecto
-                ?? proyectos.First().IdProyecto;
-        }
+        int? idProyecto = idProyectoActivo.Value;
+        var modelo = new PlanificacionIndexViewModel();
 
         modelo.IdProyecto = idProyecto;
 
@@ -71,24 +66,16 @@ public class PlanificacionController : Controller
 
     [HttpGet]
     [Authorize(Roles = Permisos.Desarrollador)]
-    public async Task<IActionResult> Cliente(int? idProyecto, int? idSprint)
+    public async Task<IActionResult> Cliente(int? idSprint)
     {
-        var proyectos = (await _apiClient.ObtenerProyectosDeMiembroAsync()).Datos ?? new List<ProyectoOpcion>();
-        var modelo = new PlanificacionClienteViewModel { Proyectos = proyectos };
-
-        if (proyectos.Count == 0)
+        var idProyectoActivo = _proyectoActivo.IdProyecto;
+        if (idProyectoActivo is null)
         {
-            return View(modelo);
+            return RedirectToAction("InicioCliente", "Home");
         }
 
-        if (idProyecto is not null && !proyectos.Any(p => p.IdProyecto == idProyecto))
-        {
-            TempData["Error"] = "No tienes acceso a ese proyecto.";
-            return RedirectToAction(nameof(Cliente));
-        }
-
-        idProyecto ??= proyectos.First().IdProyecto;
-        modelo.IdProyecto = idProyecto;
+        int? idProyecto = idProyectoActivo.Value;
+        var modelo = new PlanificacionClienteViewModel { IdProyecto = idProyecto };
 
         var sprints = (await _apiClient.ObtenerSprintsDelProyectoClienteAsync(idProyecto.Value)).Datos ?? new List<SprintOpcion>();
         modelo.Sprints = sprints;
@@ -96,7 +83,7 @@ public class PlanificacionController : Controller
         if (idSprint is not null && !sprints.Any(s => s.IdSprint == idSprint))
         {
             TempData["Error"] = "Ese Sprint no pertenece a este proyecto.";
-            return RedirectToAction(nameof(Cliente), new { idProyecto });
+            return RedirectToAction(nameof(Cliente));
         }
 
         idSprint ??= sprints.FirstOrDefault()?.IdSprint;
