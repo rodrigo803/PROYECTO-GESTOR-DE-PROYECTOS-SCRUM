@@ -17,3 +17,14 @@ Correcciones pedidas por el profesor tras la defensa del Avance 2. Scripts: `BDS
 | 11 | Avisar antes de que algo venza, por proyecto o de forma global | `ParametrosAlerta` (días de anticipación de vencimiento y de impedimento sin resolver; solo dentro de la aplicación, sin correo) |
 | 12 | Avisar dentro de la aplicación (vencimientos, tareas e historias terminadas, impedimentos) | `Notificaciones` (tipo, título, mensaje, enlace, leída) |
 | 13 | Recordar el proyecto activo de cada usuario entre sesiones, para elegirlo una sola vez en el Dashboard | `Usuarios.IdUltimoProyecto` |
+
+## Fase 3 (corrección del profesor sobre el Avance 2): usar la capacidad y la duración del Sprint
+
+Las columnas `ProyectoMiembros.CapacidadPuntosSprint` y `Proyectos.DuracionSprintDias` (filas 2 y 3) ya existían en v3, pero hasta la Fase 3 ningún flujo las usaba. El profesor pidió que la capacidad del equipo se usara de verdad para planificar y proyectar fechas, en vez de que el Scrum Master digitara la capacidad del Sprint a mano.
+
+| Qué pidió el profesor | Dónde se ve en la app |
+|---|---|
+| La capacidad del Sprint no debe depender de lo que el Scrum Master escriba a mano | Al crear un Sprint (`Sprints/Create`), el campo de capacidad es de solo lectura: la API la calcula como la suma de `CapacidadPuntosSprint` de los Developer del proyecto (`CapacidadHelper`, endpoint `POST /api/sprints`) |
+| No se debe poder crear un Sprint si el equipo no tiene capacidad definida | `POST /api/sprints` rechaza la creación (400) con un mensaje explicando que hay que asignar la capacidad de los desarrolladores antes de crear el Sprint |
+| El Product Owner y el Scrum Master deben poder editar la capacidad y duración del Sprint del proyecto | Pestaña "Capacidad y entrega" en `Proyectos/Detalle`; endpoints `GET`/`PUT /api/proyectos/{id}/capacidad` (rol `ProyectosCapacidad` = Product Owner o Scrum Master; el Administrador no entra) |
+| Proyectar la fecha de entrega del proyecto a partir del Backlog pendiente y la capacidad del equipo | `GET /api/proyectos/{id}/proyeccion`: puntos pendientes, capacidad por Sprint, Sprints necesarios y fecha estimada, visible en el Dashboard, en Planificación y en `Proyectos/Detalle` |
