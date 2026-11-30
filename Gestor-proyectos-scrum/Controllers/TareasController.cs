@@ -17,19 +17,27 @@ public class TareasController : Controller
 {
     private readonly ScrumApiClient _apiClient;
     private readonly UsuarioActual _usuarioActual;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public TareasController(ScrumApiClient apiClient, UsuarioActual usuarioActual)
+    public TareasController(ScrumApiClient apiClient, UsuarioActual usuarioActual, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
         _usuarioActual = usuarioActual;
+        _proyectoActivo = proyectoActivo;
     }
 
     [HttpGet]
     [Authorize(Roles = Permisos.TareasVer)]
     public async Task<IActionResult> Index(int? idSprint, int? idResponsable, string? estado, string? buscar)
     {
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
-        var backlogTask = _apiClient.ObtenerSprintBacklogAsync(idSprint, idResponsable, estado, buscar);
+        var backlogTask = _apiClient.ObtenerSprintBacklogAsync(idProyecto, idSprint, idResponsable, estado, buscar);
 
         await Task.WhenAll(perfilTask, backlogTask);
 
@@ -118,7 +126,13 @@ public class TareasController : Controller
     [Authorize(Roles = Permisos.TareasGestionar)]
     public async Task<IActionResult> Create(int? idSprintHistoria, int? idSprint)
     {
-        var catalogosRes = await _apiClient.ObtenerCatalogosTareasAsync();
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
+        var catalogosRes = await _apiClient.ObtenerCatalogosTareasAsync(idProyecto);
         var catalogos = catalogosRes.Datos ?? new TareaCatalogosViewModel();
 
         var seleccionada = catalogos.SprintHistorias.FirstOrDefault(sh => sh.IdSprintHistoria == idSprintHistoria)
@@ -372,7 +386,13 @@ public class TareasController : Controller
     [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente()
     {
-        var tareasRes = await _apiClient.ObtenerTareasAsync(idResponsable: _usuarioActual.IdUsuario);
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("InicioCliente", "Home");
+        }
+
+        var tareasRes = await _apiClient.ObtenerTareasAsync(idProyecto: idProyecto, idResponsable: _usuarioActual.IdUsuario);
         if (!tareasRes.Exito)
         {
             TempData["Error"] = tareasRes.Error;
@@ -435,7 +455,7 @@ public class TareasController : Controller
 
     private async Task RecargarCatalogosCrearAsync(CrearTareaViewModel vm)
     {
-        var catalogosRes = await _apiClient.ObtenerCatalogosTareasAsync();
+        var catalogosRes = await _apiClient.ObtenerCatalogosTareasAsync(_proyectoActivo.IdProyecto);
         var catalogos = catalogosRes.Datos ?? new TareaCatalogosViewModel();
         vm.SprintHistoriasDisponibles = catalogos.SprintHistorias;
         vm.ResponsablesDisponibles = catalogos.Responsables;

@@ -16,23 +16,34 @@ public static class TareasEndpoints
     {
         var group = app.MapGroup("/api/tareas").WithTags("HU-07 Tareas, Checkpoints y Aprobaciones");
 
-        // GET /api/tareas/catalogos (solo de los proyectos donde el usuario es miembro)
-        group.MapGet("/catalogos", async (HttpContext httpContext, ConexionDbApi db) =>
+        // GET /api/tareas/catalogos?idProyecto= (HU-06: solo del proyecto activo; solo si el usuario es miembro)
+        group.MapGet("/catalogos", async (int? idProyecto, HttpContext httpContext, ConexionDbApi db) =>
         {
             var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
             using var conexion = await db.CrearConexionAbiertaAsync();
-            var dto = await CargarCatalogosInternoAsync(conexion, idUsuarioActual);
+
+            if (idProyecto.HasValue && !await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto.Value, idUsuarioActual))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var dto = await CargarCatalogosInternoAsync(conexion, idUsuarioActual, idProyecto);
             return Results.Ok(dto);
         })
         .RequireRoles(RolesGestion);
 
-        // GET /api/tareas/sprint-backlog?idSprint=&idResponsable=&estado=&buscar= (solo de los proyectos donde el usuario es miembro)
-        group.MapGet("/sprint-backlog", async (int? idSprint, int? idResponsable, string? estado, string? buscar, HttpContext httpContext, ConexionDbApi db) =>
+        // GET /api/tareas/sprint-backlog?idProyecto=&idSprint=&idResponsable=&estado=&buscar= (HU-06: solo del proyecto activo)
+        group.MapGet("/sprint-backlog", async (int? idProyecto, int? idSprint, int? idResponsable, string? estado, string? buscar, HttpContext httpContext, ConexionDbApi db) =>
         {
             var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
             using var conexion = await db.CrearConexionAbiertaAsync();
 
-            var catalogos = await CargarCatalogosInternoAsync(conexion, idUsuarioActual);
+            if (idProyecto.HasValue && !await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto.Value, idUsuarioActual))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var catalogos = await CargarCatalogosInternoAsync(conexion, idUsuarioActual, idProyecto);
             var viewDto = new SprintBacklogViewDto
             {
                 SprintsDisponibles = catalogos.Sprints,
@@ -166,10 +177,10 @@ public static class TareasEndpoints
         })
         .RequireRoles(RolesLectura);
 
-        // GET /api/tareas?idSprint=&idResponsable=&estado=&buscar=
+        // GET /api/tareas?idProyecto=&idSprint=&idResponsable=&estado=&buscar=
         // Desarrollador solo puede ver sus propias tareas: se fuerza idResponsable a su Id,
         // sin importar lo que pida el parámetro (evita que consulte tareas de otro usuario).
-        group.MapGet("/", async (int? idSprint, int? idResponsable, string? estado, string? buscar, HttpContext httpContext, ConexionDbApi db) =>
+        group.MapGet("/", async (int? idProyecto, int? idSprint, int? idResponsable, string? estado, string? buscar, HttpContext httpContext, ConexionDbApi db) =>
         {
             var rolActor = RequireRolesFilter.ObtenerRolUsuarioActual(httpContext);
             var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
@@ -179,6 +190,11 @@ public static class TareasEndpoints
             }
 
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (idProyecto.HasValue && !await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto.Value, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             if (idSprint.HasValue)
             {
@@ -190,7 +206,7 @@ public static class TareasEndpoints
                 }
             }
 
-            var tareas = await ConsultarTareasInternoAsync(conexion, idSprint, idResponsable, estado, buscar);
+            var tareas = await ConsultarTareasInternoAsync(conexion, idSprint, idResponsable, estado, buscar, idProyecto);
             return Results.Ok(tareas);
         })
         .RequireRoles(RolNombres.ScrumMaster, RolNombres.Desarrollador);
@@ -750,7 +766,7 @@ public static class TareasEndpoints
         .RequireRoles(RolesGestion);
     }
 
-    private static async Task<TareaCatalogosDto> CargarCatalogosInternoAsync(MySqlConnector.MySqlConnection conexion, int idUsuarioActual)
+    private static async Task<TareaCatalogosDto> CargarCatalogosInternoAsync(MySqlConnector.MySqlConnection conexion, int idUsuarioActual, int? idProyecto = null)
     {
         var sprintHistorias = (await conexion.QueryAsync<SprintHistoriaCatalogoDto>(@"
             SELECT
@@ -775,12 +791,13 @@ public static class TareasEndpoints
             WHERE s.Estado <> 'Cerrado'
               AND sh.Resultado = 'Comprometida'
               AND EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = p.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)
+              AND (@IdProyecto IS NULL OR p.IdProyecto = @IdProyecto)
             ORDER BY
                 CASE s.Estado WHEN 'Activo' THEN 1 ELSE 2 END,
                 p.Codigo ASC,
                 s.IdSprint ASC,
                 h.OrdenPrioridad ASC;",
-            new { IdUsuarioActual = idUsuarioActual })).ToList();
+            new { IdUsuarioActual = idUsuarioActual, IdProyecto = idProyecto })).ToList();
 
         var responsables = (await conexion.QueryAsync<ResponsableCatalogoDto>(@"
             SELECT
@@ -810,6 +827,7 @@ public static class TareasEndpoints
             INNER JOIN Sprints s ON s.IdSprint = i.IdSprint
             WHERE i.Estado <> 'Resuelto'
               AND EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = s.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)
+              AND (@IdProyecto IS NULL OR s.IdProyecto = @IdProyecto)
             ORDER BY
                 CASE i.Severidad
                     WHEN 'Crítica' THEN 1
@@ -818,7 +836,7 @@ public static class TareasEndpoints
                     ELSE 4
                 END,
                 i.FechaReporte DESC;",
-            new { IdUsuarioActual = idUsuarioActual })).ToList();
+            new { IdUsuarioActual = idUsuarioActual, IdProyecto = idProyecto })).ToList();
 
         var sprints = (await conexion.QueryAsync<SprintFiltroCatalogoDto>(@"
             SELECT
@@ -831,6 +849,7 @@ public static class TareasEndpoints
             FROM Sprints s
             INNER JOIN Proyectos p ON p.IdProyecto = s.IdProyecto
             WHERE EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = s.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)
+              AND (@IdProyecto IS NULL OR s.IdProyecto = @IdProyecto)
             ORDER BY
                 CASE s.Estado
                     WHEN 'Activo' THEN 1
@@ -839,7 +858,7 @@ public static class TareasEndpoints
                 END,
                 s.FechaInicio DESC,
                 s.IdSprint DESC;",
-            new { IdUsuarioActual = idUsuarioActual })).ToList();
+            new { IdUsuarioActual = idUsuarioActual, IdProyecto = idProyecto })).ToList();
 
         return new TareaCatalogosDto
         {
@@ -855,7 +874,8 @@ public static class TareasEndpoints
         int? idSprint,
         int? idResponsable,
         string? estado,
-        string? buscar)
+        string? buscar,
+        int? idProyecto = null)
     {
         var sql = @"
             SELECT
@@ -907,6 +927,12 @@ public static class TareasEndpoints
         {
             sql += " AND s.IdSprint = @IdSprint";
             parametros.Add("IdSprint", idSprint.Value);
+        }
+
+        if (idProyecto.HasValue && idProyecto.Value > 0)
+        {
+            sql += " AND p.IdProyecto = @IdProyecto";
+            parametros.Add("IdProyecto", idProyecto.Value);
         }
 
         if (idResponsable.HasValue && idResponsable.Value > 0)
