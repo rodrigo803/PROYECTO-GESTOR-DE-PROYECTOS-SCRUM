@@ -94,6 +94,7 @@ public static class ScrumApiExtensions
         app.MapPlanificacionEndpoints();
         app.MapBacklogEndpoints();
         app.MapImpedimentosEndpoints();
+        app.MapReunionesEndpoints();
 
         return app;
     }
