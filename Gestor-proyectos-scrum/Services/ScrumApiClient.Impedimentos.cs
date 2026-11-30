@@ -17,6 +17,10 @@ public partial class ScrumApiClient
     public Task<ApiResult<ImpedimentoDetalleApiDto>> ObtenerImpedimentoDetalleAsync(int id) =>
         EnviarAsync<ImpedimentoDetalleApiDto>(HttpMethod.Get, $"api/impedimentos/{id}");
 
+    /// <summary>Fase 7: impedimentos de una tarea propia, para "Mis Tareas" del Desarrollador.</summary>
+    public Task<ApiResult<List<ImpedimentoItem>>> ObtenerImpedimentosPorTareaAsync(int idTarea) =>
+        EnviarAsync<List<ImpedimentoItem>>(HttpMethod.Get, $"api/impedimentos/por-tarea/{idTarea}");
+
     public Task<ApiResult<ApiMessageDto>> CrearImpedimentoAsync(object payload) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, "api/impedimentos", payload);
 

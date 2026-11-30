@@ -86,8 +86,9 @@ public class TareasController : Controller
     {
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
         var detalleTask = _apiClient.ObtenerTareaDetalleAsync(id);
+        var microtareasTask = _apiClient.ObtenerMicrotareasAsync(id);
 
-        await Task.WhenAll(perfilTask, detalleTask);
+        await Task.WhenAll(perfilTask, detalleTask, microtareasTask);
 
         var detalleRes = await detalleTask;
         if (!detalleRes.Exito || detalleRes.Datos is null)
@@ -97,6 +98,7 @@ public class TareasController : Controller
         }
 
         var tarea = detalleRes.Datos.Tarea;
+        var microtareasRes = await microtareasTask;
 
         var vm = new TareaDetailsViewModel
         {
@@ -104,6 +106,7 @@ public class TareasController : Controller
             Avances = detalleRes.Datos.Avances,
             Aprobaciones = detalleRes.Datos.Aprobaciones,
             ImpedimentosSprint = detalleRes.Datos.ImpedimentosSprint,
+            Microtareas = microtareasRes.Datos ?? new MicrotareasTareaItem(),
             NuevoCheckpoint = new RegistrarCheckpointViewModel
             {
                 IdTarea = tarea.IdTarea,
@@ -451,6 +454,131 @@ public class TareasController : Controller
             : resultado.Error ?? "No fue posible registrar el checkpoint de avance.";
 
         return RedirectToAction(nameof(Cliente));
+    }
+
+    [HttpGet]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> DetalleCliente(int id)
+    {
+        var detalleTask = _apiClient.ObtenerTareaDetalleAsync(id);
+        var microtareasTask = _apiClient.ObtenerMicrotareasAsync(id);
+        var impedimentosTask = _apiClient.ObtenerImpedimentosPorTareaAsync(id);
+
+        await Task.WhenAll(detalleTask, microtareasTask, impedimentosTask);
+
+        var detalleRes = await detalleTask;
+        if (!detalleRes.Exito || detalleRes.Datos is null)
+        {
+            TempData["Error"] = detalleRes.Error ?? "No se encontró la tarea solicitada.";
+            return RedirectToAction(nameof(Cliente));
+        }
+
+        var microtareasRes = await microtareasTask;
+        var impedimentosRes = await impedimentosTask;
+
+        var vm = new DetalleTareaClienteViewModel
+        {
+            Tarea = detalleRes.Datos.Tarea,
+            Microtareas = microtareasRes.Datos ?? new MicrotareasTareaItem(),
+            Impedimentos = impedimentosRes.Datos ?? new List<ImpedimentoItem>(),
+            NuevaMicrotarea = new NuevaMicrotareaViewModel { IdTarea = id },
+            NuevoImpedimento = new ReportarImpedimentoClienteViewModel { IdTarea = id }
+        };
+
+        return View(vm);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> CrearMicrotarea(NuevaMicrotareaViewModel model)
+    {
+        var resultado = await _apiClient.CrearMicrotareaAsync(model.IdTarea, model.Descripcion, model.Fecha, model.Horas);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? "Microtarea registrada correctamente."
+            : resultado.Error ?? "No fue posible registrar la microtarea.";
+
+        return RedirectToAction(nameof(DetalleCliente), new { id = model.IdTarea });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> EditarMicrotarea(EditarMicrotareaViewModel model)
+    {
+        var resultado = await _apiClient.EditarMicrotareaAsync(model.IdMicrotarea, model.Descripcion, model.Fecha, model.Horas);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? "Microtarea actualizada correctamente."
+            : resultado.Error ?? "No fue posible actualizar la microtarea.";
+
+        return RedirectToAction(nameof(DetalleCliente), new { id = model.IdTarea });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> CompletarMicrotarea(int idMicrotarea, int idTarea)
+    {
+        var resultado = await _apiClient.CompletarMicrotareaAsync(idMicrotarea);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? "Microtarea actualizada correctamente."
+            : resultado.Error ?? "No fue posible actualizar la microtarea.";
+
+        return RedirectToAction(nameof(DetalleCliente), new { id = idTarea });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> EliminarMicrotarea(int idMicrotarea, int idTarea)
+    {
+        var resultado = await _apiClient.EliminarMicrotareaAsync(idMicrotarea);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? "Microtarea eliminada correctamente."
+            : resultado.Error ?? "No fue posible eliminar la microtarea.";
+
+        return RedirectToAction(nameof(DetalleCliente), new { id = idTarea });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> ReportarImpedimentoCliente(ReportarImpedimentoClienteViewModel model)
+    {
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("InicioCliente", "Home");
+        }
+
+        var detalleRes = await _apiClient.ObtenerTareaDetalleAsync(model.IdTarea);
+        if (!detalleRes.Exito || detalleRes.Datos is null)
+        {
+            TempData["Error"] = detalleRes.Error ?? "No se encontró la tarea solicitada.";
+            return RedirectToAction(nameof(Cliente));
+        }
+
+        var tituloTarea = detalleRes.Datos.Tarea.Titulo;
+        var titulo = $"Impedimento en tarea: {tituloTarea}";
+        if (titulo.Length > 150)
+        {
+            titulo = titulo[..150];
+        }
+
+        var resultado = await _apiClient.CrearImpedimentoAsync(new
+        {
+            IdProyecto = idProyecto.Value,
+            IdTarea = model.IdTarea,
+            Titulo = titulo,
+            model.Descripcion,
+            model.Severidad
+        });
+
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Impedimento reportado correctamente."
+            : resultado.Error ?? "No fue posible reportar el impedimento.";
+
+        return RedirectToAction(nameof(DetalleCliente), new { id = model.IdTarea });
     }
 
     private async Task RecargarCatalogosCrearAsync(CrearTareaViewModel vm)
