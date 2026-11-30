@@ -300,7 +300,7 @@ public static class ImpedimentosEndpoints
 
             var responsable = await conexion.QueryFirstOrDefaultAsync<(int IdUsuario, string Nombre, string Apellidos)>(
                 "SELECT IdUsuario, Nombre, Apellidos FROM Usuarios WHERE IdUsuario = @IdUsuario AND Activo = 1;",
-                new { req.IdResponsable });
+                new { IdUsuario = req.IdResponsable });
 
             if (responsable.IdUsuario == 0)
             {
