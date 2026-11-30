@@ -53,3 +53,15 @@ Las tablas `Reuniones`, `ReunionParticipantes` y la columna `Aprobaciones.IdReun
 | El Desarrollador ve sus reuniones, solo lectura | `Permisos.ReunionesVer` incluye Desarrollador; enlace nuevo en `_SidebarCliente`, sin botones de gestión |
 | Dentro de una reunión de Refinamiento: listar criterios Pendientes y que el PO los apruebe/rechace (rechazo exige comentario), quedando con la reunión | `GET /api/reuniones/{id}/criterios-pendientes`, `POST .../criterios/{id}/aprobar`\|`rechazar` (rol `Permisos.CriteriosAprobar` = Product Owner; valida que la reunión sea de tipo Refinamiento); inserta en `Aprobaciones` con `IdReunion`, el trigger existente actualiza `CriteriosAceptacion.Estado` |
 | Una historia solo pasa a Lista si TODOS sus criterios están Aprobados, en Backlog y en las candidatas de Planificación | `BacklogEndpoints` (crear/editar historia) y `PlanificacionEndpoints` (candidatas y comprometer, revalidado con `FOR UPDATE`) rechazan el cambio si queda algún criterio sin Aprobar |
+
+## Fase 5b: Planning Poker
+
+La tabla `SesionesPlanningPoker` ya existía en v3, pero sin `IdReunion` (vínculo opcional a una reunión), `RondaActual` ni `Revelada`; se agregaron esas tres columnas (estructura v3 y migración v2→v3). El valor "?" de una carta se guarda como el entero 99 en `VotosPlanningPoker.Valor` (que es `int >= 0`) para no tocar ese check; la API lo traduce de vuelta a "?" al responder.
+
+| Qué pidió el profesor | Dónde se ve en la app |
+|---|---|
+| PO o SM abren una sesión para una historia del proyecto activo, con sus criterios Aprobados, opcionalmente vinculada a una reunión de Refinamiento o Planificación | `GET /api/planning-poker/historias-elegibles`, `POST /api/planning-poker` (rol `Permisos.PlanningPokerModerar`); pantalla `PlanningPoker/Create` |
+| Votan los Desarrolladores y el Scrum Master; el PO modera y no vota; un voto por usuario por ronda, se puede cambiar mientras no esté revelada | `POST /api/planning-poker/{id}/votar` (rol `Permisos.PlanningPokerVotar` = Scrum Master + Desarrollador; `INSERT ... ON DUPLICATE KEY UPDATE`) |
+| Mientras no se revela, se ve quién votó pero no el valor; el moderador revela y se ven los votos, el mínimo, el máximo y el promedio | `GET /api/planning-poker/{id}` cambia de `quienesVotaron` a `votos` + `minimo`/`maximo`/`promedio` según `Revelada`; `POST .../revelar` (solo PO/SM) |
+| El moderador abre una nueva ronda o cierra con la estimación final, que actualiza `HistoriasUsuario.Estimacion` y queda en Auditoría | `POST .../nueva-ronda`, `POST .../cerrar` (rol `Permisos.PlanningPokerModerar`) |
+| Pantallas en ambas vistas, con enlace "Planning Poker" en los dos sidebars | Un solo `PlanningPokerController` + vistas (Index, Create, Details): los botones de moderar/votar se muestran según el rol, igual que en Reuniones |
