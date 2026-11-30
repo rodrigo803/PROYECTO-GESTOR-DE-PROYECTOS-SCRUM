@@ -288,17 +288,23 @@ constraint fk_ElementosRetrospectiva_IdResponsable foreign key (IdResponsable) r
 ) engine = InnoDB default charset = utf8mb4;
 
 -- HU-04 (NUEVA): Sesión de Planning Poker para estimar una historia.
+-- Fase 5b: IdReunion (vínculo opcional a una reunión de Refinamiento o Planificación),
+-- RondaActual y Revelada (mientras está en false solo se sabe quién votó, no el valor).
 create table SesionesPlanningPoker
 (
 IdSesionPoker int auto_increment primary key,
 IdHistoria int not null,
 IdModerador int not null,
+IdReunion int null,
 Estado varchar(15) not null check (Estado in ('Abierta', 'Cerrada', 'Cancelada')),
+RondaActual int not null default 1 check (RondaActual > 0),
+Revelada boolean not null default false,
 EstimacionFinal int null check (EstimacionFinal >= 0),
 FechaInicio datetime not null default current_timestamp,
 FechaCierre datetime null,
 constraint fk_SesionesPlanningPoker_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria),
-constraint fk_SesionesPlanningPoker_IdModerador foreign key (IdModerador) references Usuarios (IdUsuario)
+constraint fk_SesionesPlanningPoker_IdModerador foreign key (IdModerador) references Usuarios (IdUsuario),
+constraint fk_SesionesPlanningPoker_IdReunion foreign key (IdReunion) references Reuniones (IdReunion)
 ) engine = InnoDB default charset = utf8mb4;
 
 -- NUEVA: Voto de cada usuario en cada ronda de una sesión de Planning Poker.
