@@ -267,6 +267,44 @@ values
 (4,null,7,3,2,'Aprobado','Formulario revisado en la daily','2026-11-13 09:30:00'),
 (13,null,null,7,null,'Aprobado',null,'2026-11-08 15:00:00');
 
+-- Fase 5a: aprobación de criterios de aceptación. Nueva regla: una historia solo puede quedar
+-- Lista o En Sprint si TODOS sus criterios están Aprobados; estas historias ya estaban en esos
+-- estados (o Terminada) antes de la regla, así que se dejan sus criterios aprobados para no
+-- romper los datos existentes (el criterio 5 ya tenía un Rechazado: se corrige con un Aprobado
+-- posterior, igual que se corrigió la historia en el comentario de arriba).
+insert into Aprobaciones
+(IdHistoria,IdCriterio,IdTarea,IdAprobador,IdReunion,Resultado,Comentario,Fecha)
+values
+(1,1,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(1,2,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(2,3,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(2,4,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(3,5,null,2,null,'Aprobado','Se corrigió el criterio tras agregar el filtro por fechas','2026-11-08 17:30:00'),
+(3,6,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(4,7,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(4,8,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(4,9,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(5,10,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(5,11,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(6,12,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(7,13,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(7,14,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(8,15,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(8,16,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(9,17,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(12,19,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(12,20,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(13,21,null,7,null,'Aprobado',null,'2026-10-25 17:30:00'),
+(14,22,null,7,null,'Aprobado',null,'2026-10-25 17:30:00'),
+(14,23,null,7,null,'Aprobado',null,'2026-10-25 17:30:00'),
+(15,24,null,7,null,'Aprobado',null,'2026-10-25 17:30:00'),
+(16,25,null,7,null,'Aprobado',null,'2026-10-25 17:30:00'),
+(17,26,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(17,27,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(18,28,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(19,29,null,2,null,'Aprobado',null,'2026-11-08 17:30:00'),
+(19,30,null,2,null,'Aprobado',null,'2026-11-08 17:30:00');
+
 -- HU-11: Retrospectivas de los sprints cerrados
 insert into Retrospectivas
 (IdSprint,Fecha,IdFacilitador)
