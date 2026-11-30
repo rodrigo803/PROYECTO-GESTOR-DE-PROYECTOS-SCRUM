@@ -68,6 +68,12 @@ public static class Permisos
     public const string ReunionesGestionar = ProductOwner + "," + ScrumMaster;
     public const string CriteriosAprobar = ProductOwner;
 
+    // Fase 5b: Planning Poker. PO y SM abren la sesión y moderan (revelar, nueva ronda, cerrar
+    // con la estimación final); votan el Scrum Master y los Desarrolladores (el PO solo modera).
+    public const string PlanningPokerVer = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
+    public const string PlanningPokerModerar = ProductOwner + "," + ScrumMaster;
+    public const string PlanningPokerVotar = ScrumMaster + "," + Desarrollador;
+
     // Dashboard (elegir el proyecto activo): todo el que tiene proyectos propios. El Administrador
     // no tiene proyectos (solo gestiona Usuarios), así que no entra aquí.
     public const string DashboardAcceso = ProductOwner + "," + ScrumMaster;

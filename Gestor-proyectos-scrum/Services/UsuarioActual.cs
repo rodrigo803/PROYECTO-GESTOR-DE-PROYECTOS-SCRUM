@@ -54,4 +54,10 @@ public class UsuarioActual
 
     /// <summary>Fase 5a: aprobar o rechazar criterios de aceptación en una reunión de Refinamiento.</summary>
     public bool PuedeAprobarCriterios() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.CriteriosAprobar);
+
+    /// <summary>Fase 5b: abrir una sesión de Planning Poker y moderarla (revelar, nueva ronda, cerrar).</summary>
+    public bool PuedeModerarPlanningPoker() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanningPokerModerar);
+
+    /// <summary>Fase 5b: votar en una sesión de Planning Poker (SM y Desarrollador; el PO no vota).</summary>
+    public bool PuedeVotarPlanningPoker() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanningPokerVotar);
 }
