@@ -78,6 +78,9 @@ public static class Permisos
     // no tiene proyectos (solo gestiona Usuarios), así que no entra aquí.
     public const string DashboardAcceso = ProductOwner + "," + ScrumMaster;
 
+    // Fase 6 (Parte B): Avance del Sprint, solo lectura para PO y SM.
+    public const string AvanceVer = ProductOwner + "," + ScrumMaster;
+
     /// <summary>Para los enlaces del sidebar: true si el rol es de la vista administrativa.</summary>
     public static bool EsVistaAdministrativa(string rol) => rol is Administrador or ProductOwner or ScrumMaster;
 
