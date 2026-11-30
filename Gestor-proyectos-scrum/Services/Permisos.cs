@@ -26,6 +26,10 @@ public static class Permisos
     public const string ProyectosVer = ProductOwner + "," + ScrumMaster;
     public const string ProyectosGestionar = ProductOwner;
 
+    // Fase 3: capacidad de Sprint (CapacidadPuntosSprint por desarrollador) y DuracionSprintDias del
+    // proyecto las puede editar también el Scrum Master, a diferencia de ProyectosGestionar (solo PO).
+    public const string ProyectosCapacidad = ProductOwner + "," + ScrumMaster;
+
     // Product Backlog: el Product Owner gestiona; SM solo ve.
     public const string BacklogVer = ProductOwner + "," + ScrumMaster;
     public const string BacklogGestionar = ProductOwner;

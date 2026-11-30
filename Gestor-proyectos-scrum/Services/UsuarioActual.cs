@@ -33,6 +33,9 @@ public class UsuarioActual
 
     public bool PuedeGestionarProyectos() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ProyectosGestionar);
 
+    /// <summary>Fase 3: capacidad de Sprint y duración; a diferencia de PuedeGestionarProyectos, el SM también puede.</summary>
+    public bool PuedeEditarCapacidad() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ProyectosCapacidad);
+
     public bool PuedeGestionarBacklog() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.BacklogGestionar);
 
     public bool PuedeGestionarSprints() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.SprintsGestionar);
