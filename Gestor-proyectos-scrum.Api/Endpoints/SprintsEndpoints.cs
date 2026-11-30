@@ -226,13 +226,16 @@ public static class SprintsEndpoints
         .RequireRoles(RolesLectura);
 
         // POST /api/sprints (Requiere rol: Scrum Master)
+        // Fase 3: la capacidad del Sprint ya no la escribe el usuario; se calcula aquí mismo
+        // como la suma de CapacidadPuntosSprint de los Developer del proyecto (nunca se confía
+        // en un CapacidadPuntos que venga del cliente).
         group.MapPost("/", async (
             CrearSprintRequest req,
             HttpContext httpContext,
             ConexionDbApi db,
             AuditoriaService auditoria) =>
         {
-            var errorBase = ValidarCamposSprint(req.Nombre, req.Objetivo, req.FechaInicio, req.FechaFin, req.CapacidadPuntos);
+            var errorBase = ValidarCamposSprintSinCapacidad(req.Nombre, req.Objetivo, req.FechaInicio, req.FechaFin);
             if (errorBase is not null)
             {
                 return Results.BadRequest(new ApiErrorResponse(errorBase));
@@ -265,6 +268,14 @@ public static class SprintsEndpoints
                     $"Las fechas del Sprint ({req.FechaInicio:yyyy-MM-dd} a {req.FechaFin:yyyy-MM-dd}) deben estar dentro de la vigencia del proyecto {proyecto.Codigo} ({proyecto.FechaInicio:yyyy-MM-dd} a {proyecto.FechaFin:yyyy-MM-dd})."));
             }
 
+            var capacidad = await CapacidadHelper.ObtenerCapacidadAsync(conexion, req.IdProyecto);
+            if (capacidad.CapacidadTotal <= 0)
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    $"No se puede crear el Sprint: el proyecto {proyecto.Codigo} no tiene desarrolladores con capacidad de Sprint definida. " +
+                    "Asigna la capacidad de cada desarrollador en el detalle del proyecto antes de crear un Sprint."));
+            }
+
             const string insertSql = @"
                 INSERT INTO Sprints (IdProyecto, Nombre, Objetivo, FechaInicio, FechaFin, CapacidadPuntos, Estado)
                 VALUES (@IdProyecto, @Nombre, @Objetivo, @FechaInicio, @FechaFin, @CapacidadPuntos, 'Planificado');
@@ -277,7 +288,7 @@ public static class SprintsEndpoints
                 Objetivo = req.Objetivo.Trim(),
                 FechaInicio = req.FechaInicio.Date,
                 FechaFin = req.FechaFin.Date,
-                req.CapacidadPuntos
+                CapacidadPuntos = capacidad.CapacidadTotal
             });
 
             var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
@@ -287,7 +298,7 @@ public static class SprintsEndpoints
                 "Crear",
                 "Sprints",
                 nuevoId,
-                $"Sprint '{req.Nombre.Trim()}' creado en estado Planificado para el proyecto {proyecto.Codigo}.");
+                $"Sprint '{req.Nombre.Trim()}' creado en estado Planificado para el proyecto {proyecto.Codigo} con capacidad automática de {capacidad.CapacidadTotal} pts.");
 
             return Results.Created($"/api/sprints/{nuevoId}", new ApiMessageResponse("Sprint creado correctamente en estado Planificado.", nuevoId));
         })
@@ -625,12 +636,14 @@ public static class SprintsEndpoints
         .RequireRoles(RolesGestion);
     }
 
-    private static string? ValidarCamposSprint(
+    /// <summary>Validaciones comunes de nombre/objetivo/fechas. La capacidad ya no se valida aquí
+    /// al crear (Fase 3: se calcula en el servidor); al editar sigue siendo manual, ver
+    /// <see cref="ValidarCamposSprint"/>.</summary>
+    private static string? ValidarCamposSprintSinCapacidad(
         string? nombre,
         string? objetivo,
         DateTime fechaInicio,
-        DateTime fechaFin,
-        int capacidadPuntos)
+        DateTime fechaFin)
     {
         if (string.IsNullOrWhiteSpace(nombre) || nombre.Trim().Length > 60)
         {
@@ -642,14 +655,30 @@ public static class SprintsEndpoints
             return "El objetivo del Sprint es obligatorio y no debe superar los 300 caracteres.";
         }
 
-        if (capacidadPuntos <= 0)
-        {
-            return "La capacidad en puntos del Sprint debe ser mayor que cero.";
-        }
-
         if (fechaInicio.Date >= fechaFin.Date)
         {
             return "La fecha de inicio debe ser estrictamente anterior a la fecha de finalización.";
+        }
+
+        return null;
+    }
+
+    private static string? ValidarCamposSprint(
+        string? nombre,
+        string? objetivo,
+        DateTime fechaInicio,
+        DateTime fechaFin,
+        int capacidadPuntos)
+    {
+        var errorBase = ValidarCamposSprintSinCapacidad(nombre, objetivo, fechaInicio, fechaFin);
+        if (errorBase is not null)
+        {
+            return errorBase;
+        }
+
+        if (capacidadPuntos <= 0)
+        {
+            return "La capacidad en puntos del Sprint debe ser mayor que cero.";
         }
 
         return null;

@@ -11,6 +11,10 @@ public static class ProyectosEndpoints
 {
     private static readonly string[] RolesGestion = { RolNombres.ProductOwner };
     private static readonly string[] RolesLectura = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
+
+    /// <summary>Fase 3: a diferencia del resto de la gestión del proyecto (solo PO), la capacidad
+    /// de Sprint y la proyección de entrega también las puede editar/ver el Scrum Master.</summary>
+    private static readonly string[] RolesCapacidad = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
     private static readonly string[] RolesProyectoValidos = { "Product Owner", "Scrum Master", "Developer", "Stakeholder" };
     private static readonly string[] MotivosCierreValidos =
     {
@@ -20,7 +24,8 @@ public static class ProyectosEndpoints
     };
 
     private const string SqlMiembrosProyecto = @"
-        SELECT pm.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS NombreCompleto, pm.RolProyecto, pm.FechaIngreso
+        SELECT pm.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS NombreCompleto, pm.RolProyecto, pm.FechaIngreso,
+               pm.CapacidadPuntosSprint
         FROM ProyectoMiembros pm
         JOIN Usuarios u ON u.IdUsuario = pm.IdUsuario
         WHERE pm.IdProyecto = @IdProyecto
@@ -707,12 +712,184 @@ public static class ProyectosEndpoints
             });
         })
         .RequireRoles(RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador);
+
+        // GET /api/proyectos/{id:int}/capacidad (Fase 3: duración del Sprint y capacidad por desarrollador)
+        group.MapGet("/{id:int}/capacidad", async (int id, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var existe = await conexion.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Proyectos WHERE IdProyecto = @IdProyecto;", new { IdProyecto = id });
+            if (existe == 0)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el proyecto con ID {id}."));
+            }
+
+            return Results.Ok(await CapacidadHelper.ObtenerCapacidadAsync(conexion, id));
+        })
+        .RequireRoles(RolesCapacidad);
+
+        // PUT /api/proyectos/{id:int}/capacidad (Fase 3: PO o SM editan duración y capacidad; Admin no entra)
+        group.MapPut("/{id:int}/capacidad", async (
+            int id,
+            ActualizarCapacidadRequest req,
+            HttpContext httpContext,
+            ConexionDbApi db,
+            AuditoriaService auditoria) =>
+        {
+            if (req.DuracionSprintDias < 7 || req.DuracionSprintDias > 30)
+            {
+                return Results.BadRequest(new ApiErrorResponse("La duración del Sprint debe estar entre 7 y 30 días."));
+            }
+
+            if (req.Capacidades.Any(c => c.CapacidadPuntosSprint < 0))
+            {
+                return Results.BadRequest(new ApiErrorResponse("La capacidad en puntos de un desarrollador no puede ser negativa."));
+            }
+
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            using var transaccion = await conexion.BeginTransactionAsync();
+
+            var proyecto = await conexion.QueryFirstOrDefaultAsync<ProyectoRow>(
+                "SELECT IdProyecto, Codigo, Estado FROM Proyectos WHERE IdProyecto = @IdProyecto FOR UPDATE;",
+                new { IdProyecto = id }, transaccion);
+
+            if (proyecto is null)
+            {
+                await transaccion.RollbackAsync();
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el proyecto con ID {id}."));
+            }
+
+            if (string.Equals(proyecto.Estado, "Cerrado", StringComparison.OrdinalIgnoreCase))
+            {
+                await transaccion.RollbackAsync();
+                return Results.BadRequest(new ApiErrorResponse("No se puede editar un proyecto cerrado."));
+            }
+
+            var idsDevelopers = (await conexion.QueryAsync<int>(
+                "SELECT IdUsuario FROM ProyectoMiembros WHERE IdProyecto = @IdProyecto AND RolProyecto = 'Developer';",
+                new { IdProyecto = id }, transaccion)).ToHashSet();
+
+            await conexion.ExecuteAsync(
+                "UPDATE Proyectos SET DuracionSprintDias = @DuracionSprintDias WHERE IdProyecto = @IdProyecto;",
+                new { req.DuracionSprintDias, IdProyecto = id }, transaccion);
+
+            var actualizados = 0;
+            foreach (var item in req.Capacidades)
+            {
+                if (!idsDevelopers.Contains(item.IdUsuario))
+                {
+                    continue; // ignora capacidades de usuarios que no son Developer del proyecto
+                }
+
+                await conexion.ExecuteAsync(
+                    "UPDATE ProyectoMiembros SET CapacidadPuntosSprint = @CapacidadPuntosSprint WHERE IdProyecto = @IdProyecto AND IdUsuario = @IdUsuario;",
+                    new { item.CapacidadPuntosSprint, IdProyecto = id, IdUsuario = item.IdUsuario }, transaccion);
+                actualizados++;
+            }
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            await auditoria.RegistrarAsync(conexion, idActor, "Editar Capacidad", "Proyectos", id,
+                $"Actualizó la duración del Sprint a {req.DuracionSprintDias} días y la capacidad de {actualizados} desarrollador(es).",
+                transaccion);
+
+            await transaccion.CommitAsync();
+            return Results.Ok(new ApiMessageResponse("Capacidad y duración del Sprint actualizadas correctamente.", id));
+        })
+        .RequireRoles(RolesCapacidad);
+
+        // GET /api/proyectos/{id:int}/proyeccion (Fase 3: proyección de entrega para Dashboard y Planificación)
+        group.MapGet("/{id:int}/proyeccion", async (int id, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, id, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var proyeccion = await ObtenerProyeccionAsync(conexion, id);
+            return proyeccion is null
+                ? Results.NotFound(new ApiErrorResponse($"No se encontró el proyecto con ID {id}."))
+                : Results.Ok(proyeccion);
+        })
+        .RequireRoles(RolesCapacidad);
+    }
+
+    /// <summary>Fase 3: puntos pendientes (historias no terminadas con estimación &gt; 0), capacidad por
+    /// Sprint, Sprints necesarios (redondeado hacia arriba), duración estimada y fecha de entrega proyectada
+    /// desde el fin del Sprint activo (o desde hoy si no hay Sprint activo).</summary>
+    private static async Task<ProyeccionEntregaDto?> ObtenerProyeccionAsync(MySqlConnection conexion, int idProyecto)
+    {
+        var existe = await conexion.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM Proyectos WHERE IdProyecto = @IdProyecto;", new { IdProyecto = idProyecto });
+        if (existe == 0)
+        {
+            return null;
+        }
+
+        var pendientes = await conexion.QuerySingleAsync<PendientesRow>(@"
+            SELECT
+                COALESCE(SUM(CASE WHEN Estado <> 'Terminada' AND Estimacion > 0 THEN Estimacion ELSE 0 END), 0) AS PuntosPendientes,
+                COALESCE(SUM(CASE WHEN Estado <> 'Terminada' AND Estimacion <= 0 THEN 1 ELSE 0 END), 0) AS HistoriasSinEstimar
+            FROM HistoriasUsuario WHERE IdProyecto = @IdProyecto;",
+            new { IdProyecto = idProyecto });
+
+        var capacidad = await CapacidadHelper.ObtenerCapacidadAsync(conexion, idProyecto);
+
+        int? sprintsNecesarios = null;
+        int? duracionEstimadaDias = null;
+        DateTime? fechaEstimadaEntrega = null;
+
+        if (pendientes.PuntosPendientes <= 0)
+        {
+            sprintsNecesarios = 0;
+            duracionEstimadaDias = 0;
+            fechaEstimadaEntrega = DateTime.Today;
+        }
+        else if (capacidad.CapacidadTotal > 0)
+        {
+            sprintsNecesarios = (int)Math.Ceiling(pendientes.PuntosPendientes / (double)capacidad.CapacidadTotal);
+            duracionEstimadaDias = sprintsNecesarios.Value * capacidad.DuracionSprintDias;
+
+            var finSprintActivo = await conexion.ExecuteScalarAsync<DateTime?>(
+                "SELECT FechaFin FROM Sprints WHERE IdProyecto = @IdProyecto AND Estado = 'Activo' LIMIT 1;",
+                new { IdProyecto = idProyecto });
+
+            fechaEstimadaEntrega = (finSprintActivo ?? DateTime.Today).Date.AddDays(duracionEstimadaDias.Value);
+        }
+
+        return new ProyeccionEntregaDto
+        {
+            PuntosPendientes = pendientes.PuntosPendientes,
+            HistoriasSinEstimar = pendientes.HistoriasSinEstimar,
+            CapacidadPorSprint = capacidad.CapacidadTotal,
+            TieneCapacidad = capacidad.CapacidadTotal > 0,
+            SprintsNecesarios = sprintsNecesarios,
+            DuracionEstimadaDias = duracionEstimadaDias,
+            FechaEstimadaEntrega = fechaEstimadaEntrega
+        };
+    }
+
+    private sealed class PendientesRow
+    {
+        public int PuntosPendientes { get; set; }
+        public int HistoriasSinEstimar { get; set; }
     }
 
     private static async Task<ProyectoDetalleDto?> ObtenerDetalleAsync(MySqlConnection conexion, int idProyecto)
     {
         var proyecto = await conexion.QueryFirstOrDefaultAsync<ProyectoRow>(
-            "SELECT IdProyecto, Codigo, Nombre, Descripcion, FechaInicio, FechaFin, Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;",
+            "SELECT IdProyecto, Codigo, Nombre, Descripcion, FechaInicio, FechaFin, Estado, DuracionSprintDias FROM Proyectos WHERE IdProyecto = @IdProyecto;",
             new { IdProyecto = idProyecto });
 
         if (proyecto is null)
@@ -763,6 +940,7 @@ public static class ProyectosEndpoints
             CantidadHistorias = avanceInfo.CantidadHistorias,
             CantidadSprints = sprints.Count,
             CantidadMiembros = miembros.Count,
+            DuracionSprintDias = proyecto.DuracionSprintDias,
             Sprints = sprints,
             Miembros = miembros,
             Historial = historial,
@@ -958,6 +1136,7 @@ public static class ProyectosEndpoints
         public DateTime FechaInicio { get; set; }
         public DateTime FechaFin { get; set; }
         public string Estado { get; set; } = string.Empty;
+        public int DuracionSprintDias { get; set; }
     }
 
     private sealed class AvanceInfoRow
