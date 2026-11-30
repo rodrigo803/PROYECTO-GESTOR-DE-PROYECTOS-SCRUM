@@ -223,7 +223,7 @@ public static class PlanningPokerEndpoints
                 INSERT INTO VotosPlanningPoker (IdSesionPoker, IdUsuario, Ronda, Valor, Fecha)
                 VALUES (@IdSesionPoker, @IdUsuario, @Ronda, @Valor, NOW())
                 ON DUPLICATE KEY UPDATE Valor = @Valor, Fecha = NOW();",
-                new { IdSesionPoker = id, IdUsuario = idActor, sesion.RondaActual, Valor = valorNumerico });
+                new { IdSesionPoker = id, IdUsuario = idActor, Ronda = sesion.RondaActual, Valor = valorNumerico });
 
             return Results.Ok(new ApiMessageResponse("Voto registrado.", id));
         })
