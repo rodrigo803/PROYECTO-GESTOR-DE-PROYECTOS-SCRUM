@@ -28,3 +28,15 @@ Las columnas `ProyectoMiembros.CapacidadPuntosSprint` y `Proyectos.DuracionSprin
 | No se debe poder crear un Sprint si el equipo no tiene capacidad definida | `POST /api/sprints` rechaza la creación (400) con un mensaje explicando que hay que asignar la capacidad de los desarrolladores antes de crear el Sprint |
 | El Product Owner y el Scrum Master deben poder editar la capacidad y duración del Sprint del proyecto | Pestaña "Capacidad y entrega" en `Proyectos/Detalle`; endpoints `GET`/`PUT /api/proyectos/{id}/capacidad` (rol `ProyectosCapacidad` = Product Owner o Scrum Master; el Administrador no entra) |
 | Proyectar la fecha de entrega del proyecto a partir del Backlog pendiente y la capacidad del equipo | `GET /api/proyectos/{id}/proyeccion`: puntos pendientes, capacidad por Sprint, Sprints necesarios y fecha estimada, visible en el Dashboard, en Planificación y en `Proyectos/Detalle` |
+
+## Fase 4a (HU-09): Impedimentos
+
+Módulo nuevo (no existía controller ni pantalla; el sidebar mostraba "Próximamente"). Se agrega la columna `Impedimentos.LlevarAReunion` (boolean, default false) a la estructura v3 y como `ALTER` en la migración v2→v3, para que el Scrum Master marque qué impedimentos se deben tratar en la próxima reunión del Sprint; el resto de las columnas de `Impedimentos` y la tabla `SeguimientoImpedimentos` ya existían desde v2 sin cambios.
+
+| Qué pidió el profesor | Dónde se ve en la app |
+|---|---|
+| Registrar un impedimento vinculado a una tarea o historia del Sprint activo, desde cualquier rol del equipo | `POST /api/impedimentos` (Product Owner, Scrum Master o Desarrollador, siempre que sea miembro del proyecto); pantalla `Impedimentos/Create` |
+| Listar los impedimentos del proyecto, filtrando por estado y severidad, resaltando los que llevan abiertos más días de la cuenta | `GET /api/impedimentos` (días abiertos y bandera `SuperaAlerta` según `ParametrosAlerta.DiasImpedimentoSinResolver` del proyecto, o el global si no tiene uno propio); `Impedimentos/Index` resalta esas filas |
+| Solo el Scrum Master prioriza, asigna responsable, marca "llevar a reunión" y resuelve; el Product Owner solo ve | `PATCH .../severidad`, `.../responsable`, `.../llevar-a-reunion` y `POST .../resolver` exigen rol Scrum Master (`Permisos.ImpedimentosGestionar`); el Product Owner solo tiene `Permisos.ImpedimentosVer` |
+| Dejar trazabilidad de cada cambio | Cada acción inserta en `SeguimientoImpedimentos` (con el nuevo Estado cuando cambia) y en `Auditoria`; el historial se ve en `Impedimentos/Details` |
+| Marcar visualmente las tareas bloqueadas por un impedimento activo | Ya existía desde HU-07: `TareaDto.Bloqueada` (vista `vw_AlertasTareas`/subconsulta a `Impedimentos`), visible en Tareas y en el Sprint Backlog |
