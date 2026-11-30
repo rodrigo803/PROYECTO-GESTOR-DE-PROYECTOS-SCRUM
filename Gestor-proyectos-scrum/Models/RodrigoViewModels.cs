@@ -56,6 +56,9 @@ public class PerfilActivoViewModel
     public bool PuedeGestionarTareas => EsScrumMaster;
     public bool PuedeAprobarTareas => EsScrumMaster;
     public bool PuedeEliminarTareas => EsScrumMaster;
+
+    // Fase 4a: Impedimentos. El Scrum Master prioriza/asigna/resuelve; PO solo ve.
+    public bool PuedeGestionarImpedimentos => EsScrumMaster;
 }
 
 // =========================================================================

@@ -48,11 +48,18 @@ public static class Permisos
     public const string TareasVer = ProductOwner + "," + ScrumMaster;
     public const string TareasGestionar = ScrumMaster;
 
-    // Tablero, Impedimentos, Retrospectiva: PO y SM (sin distinción ver/gestionar).
-    // Los controllers de Tablero/Impedimentos/Retrospectiva son de Proyecto Final y todavía no existen.
+    // Tablero, Retrospectiva: PO y SM (sin distinción ver/gestionar).
+    // Los controllers de Tablero/Retrospectiva son de Proyecto Final y todavía no existen.
     public const string TableroAcceso = ProductOwner + "," + ScrumMaster;
-    public const string ImpedimentosAcceso = ProductOwner + "," + ScrumMaster;
     public const string RetrospectivasAcceso = ProductOwner + "," + ScrumMaster;
+
+    // Fase 4a: Impedimentos (HU-09). El Scrum Master prioriza, asigna responsable, marca "llevar a
+    // reunión" y resuelve; el Product Owner solo ve la lista. Reportar un impedimento nuevo lo puede
+    // hacer cualquier miembro del proyecto (PO, SM o Desarrollador), por eso ImpedimentosReportar
+    // es aparte y no sigue el patrón Ver/Gestionar de los demás módulos.
+    public const string ImpedimentosVer = ProductOwner + "," + ScrumMaster;
+    public const string ImpedimentosGestionar = ScrumMaster;
+    public const string ImpedimentosReportar = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
 
     // Dashboard (elegir el proyecto activo): todo el que tiene proyectos propios. El Administrador
     // no tiene proyectos (solo gestiona Usuarios), así que no entra aquí.

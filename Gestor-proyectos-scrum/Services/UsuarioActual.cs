@@ -45,4 +45,7 @@ public class UsuarioActual
     public bool PuedePlanificarSprint() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanificacionPlanificar);
 
     public bool PuedeAprobarHistorias() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanificacionAprobar);
+
+    /// <summary>Fase 4a: priorizar, asignar responsable, marcar "llevar a reunión" y resolver impedimentos.</summary>
+    public bool PuedeGestionarImpedimentos() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ImpedimentosGestionar);
 }

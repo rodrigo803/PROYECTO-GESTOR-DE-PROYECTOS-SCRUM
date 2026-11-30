@@ -50,11 +50,10 @@
                 <span>Tablero Kanban</span>
                 <span class="badge-proximamente">Próximamente</span>
             </span>
-            <span class="sidebar-nav-link disabled" aria-disabled="true" title="Próximamente (Proyecto Final)">
+            <a asp-controller="Impedimentos" asp-action="Index" class="sidebar-nav-link@(EsActivo("Impedimentos"))">
                 <i class="bi bi-cone-striped"></i>
                 <span>Impedimentos</span>
-                <span class="badge-proximamente">Próximamente</span>
-            </span>
+            </a>
             <span class="sidebar-nav-link disabled" aria-disabled="true" title="Próximamente (Proyecto Final)">
                 <i class="bi bi-chat-square-text"></i>
                 <span>Retrospectiva</span>

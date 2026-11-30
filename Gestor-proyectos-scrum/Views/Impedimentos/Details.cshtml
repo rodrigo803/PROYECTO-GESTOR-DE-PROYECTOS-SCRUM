@@ -1,0 +1,175 @@
+@model Gestor_proyectos_scrum.Models.ImpedimentoDetailsViewModel
+@{
+    ViewData["Title"] = "Detalle del Impedimento";
+    var i = Model.Impedimento;
+    var puedeGestionar = Model.PerfilActual.PuedeGestionarImpedimentos;
+    var resuelto = i.Estado == "Resuelto";
+}
+
+@functions {
+    private static string ClaseSeveridad(string severidad) => severidad switch
+    {
+        "Crítica" => "bg-danger text-white",
+        "Alta" => "bg-danger-subtle text-danger",
+        "Media" => "bg-warning-subtle text-warning-emphasis",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+
+    private static string ClaseEstado(string estado) => estado switch
+    {
+        "Resuelto" => "bg-success-subtle text-success",
+        "En atención" => "bg-info-subtle text-info",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small text-muted">
+                <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none text-muted">Inicio</a></li>
+                <li class="breadcrumb-item"><a asp-action="Index" class="text-decoration-none text-muted">Impedimentos</a></li>
+                <li class="breadcrumb-item active text-primary fw-medium" aria-current="page">Detalle</li>
+            </ol>
+        </nav>
+        <h1 class="page-title mb-0">@i.Titulo</h1>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary">Volver al listado</a>
+</div>
+
+@if (i.SuperaAlerta)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2 mb-4">
+        <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+        <span>Este impedimento lleva <strong>@i.DiasAbierto días</strong> abierto y superó el umbral de alerta configurado para el proyecto.</span>
+    </div>
+}
+
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card-custom p-3 mb-4">
+            <h2 class="h6 fw-bold mb-3">Información</h2>
+            <div class="mb-2"><span class="badge @ClaseSeveridad(i.Severidad)">@i.Severidad</span> <span class="badge @ClaseEstado(i.Estado)">@i.Estado</span>
+                @if (i.LlevarAReunion)
+                {
+                    <span class="badge bg-primary-subtle text-primary"><i class="bi bi-calendar-event-fill me-1"></i>Llevar a reunión</span>
+                }
+            </div>
+            <p class="mb-2">@i.Descripcion</p>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">Proyecto / Sprint</dt><dd class="col-7">@i.ProyectoCodigo &mdash; @i.SprintNombre</dd>
+                <dt class="col-5 text-muted">Afecta a</dt><dd class="col-7">@i.VinculoEtiqueta</dd>
+                <dt class="col-5 text-muted">Reportado por</dt><dd class="col-7">@i.ReportadoPorNombre el @i.FechaReporte.ToString("dd/MM/yyyy HH:mm")</dd>
+                <dt class="col-5 text-muted">Responsable</dt><dd class="col-7">@(i.ResponsableNombre ?? "Sin asignar")</dd>
+                <dt class="col-5 text-muted">Días abierto</dt><dd class="col-7">@i.DiasAbierto</dd>
+                @if (resuelto)
+                {
+                    <dt class="col-5 text-muted">Causa raíz</dt><dd class="col-7">@i.CausaRaiz</dd>
+                    <dt class="col-5 text-muted">Solución</dt><dd class="col-7">@i.Solucion</dd>
+                    <dt class="col-5 text-muted">Fecha de resolución</dt><dd class="col-7">@i.FechaResolucion?.ToString("dd/MM/yyyy HH:mm")</dd>
+                }
+            </dl>
+        </div>
+
+        <div class="card-custom p-3">
+            <h2 class="h6 fw-bold mb-3">Historial de seguimiento</h2>
+            @if (!Model.Seguimiento.Any())
+            {
+                <p class="text-muted small mb-0">Sin movimientos registrados.</p>
+            }
+            else
+            {
+                <ul class="list-unstyled mb-0">
+                    @foreach (var s in Model.Seguimiento)
+                    {
+                        <li class="d-flex gap-3 mb-3">
+                            <div class="text-muted small" style="min-width:110px">@s.Fecha.ToString("dd/MM/yyyy HH:mm")</div>
+                            <div>
+                                <div class="small"><strong>@s.UsuarioNombre</strong>@(s.EstadoNuevo is not null ? $" — {s.EstadoNuevo}" : "")</div>
+                                <div class="small text-muted">@s.Comentario</div>
+                            </div>
+                        </li>
+                    }
+                </ul>
+            }
+        </div>
+    </div>
+
+    @if (puedeGestionar)
+    {
+        <div class="col-12 col-lg-5">
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Severidad</h2>
+                <form asp-action="CambiarSeveridad" method="post" class="d-flex gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                    <select name="Severidad" class="form-select form-select-sm" @(resuelto ? "disabled" : "")>
+                        @foreach (var sv in new[] { "Crítica", "Alta", "Media", "Baja" })
+                        {
+                            <option value="@sv" selected="@(i.Severidad == sv)">@sv</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@resuelto">Guardar</button>
+                </form>
+            </div>
+
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Responsable</h2>
+                <form asp-action="AsignarResponsable" method="post" class="d-flex gap-2">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                    <select name="IdResponsable" class="form-select form-select-sm" @(resuelto ? "disabled" : "")>
+                        <option value="0">Seleccione...</option>
+                        @foreach (var m in Model.MiembrosProyecto)
+                        {
+                            <option value="@m.IdUsuario" selected="@(i.IdResponsable == m.IdUsuario)">@m.NombreCompleto (@m.RolProyecto)</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@resuelto">Asignar</button>
+                </form>
+            </div>
+
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Reunión de seguimiento</h2>
+                <form asp-action="MarcarLlevarAReunion" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="id" value="@i.IdImpedimento" />
+                    <input type="hidden" name="llevarAReunion" value="@(!i.LlevarAReunion)" />
+                    <button type="submit" class="btn btn-sm @(i.LlevarAReunion ? "btn-outline-secondary" : "btn-outline-primary") w-100" disabled="@resuelto">
+                        @(i.LlevarAReunion ? "Quitar de la próxima reunión" : "Llevar a la próxima reunión")
+                    </button>
+                </form>
+            </div>
+
+            @if (!resuelto)
+            {
+                <div class="card-custom p-3">
+                    <h2 class="h6 fw-bold mb-3">Resolver</h2>
+                    <form asp-action="Resolver" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                        <div class="mb-2">
+                            <label class="form-label small">Causa raíz</label>
+                            <textarea name="CausaRaiz" class="form-control form-control-sm" rows="2" required></textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Solución</label>
+                            <textarea name="Solucion" class="form-control form-control-sm" rows="2" required></textarea>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label small">Comentario (opcional)</label>
+                            <textarea name="Comentario" class="form-control form-control-sm" rows="2"></textarea>
+                        </div>
+                        @if (i.IdResponsable is null)
+                        {
+                            <p class="small text-danger"><i class="bi bi-exclamation-circle me-1"></i>Debes asignar un responsable antes de poder resolver.</p>
+                        }
+                        <button type="submit" class="btn btn-success w-100" disabled="@(i.IdResponsable is null)">
+                            <i class="bi bi-check-circle me-1"></i>Marcar como resuelto
+                        </button>
+                    </form>
+                </div>
+            }
+        </div>
+    }
+</div>
