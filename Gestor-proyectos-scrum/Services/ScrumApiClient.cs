@@ -99,12 +99,8 @@ public partial class ScrumApiClient
     public Task<ApiResult<ApiMessageDto>> ActualizarSprintAsync(int id, object payload) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Put, $"api/sprints/{id}", payload);
 
-    public Task<ApiResult<ApiMessageDto>> CambiarEstadoSprintAsync(int id, string nuevoEstado, string? destinoIncompletas = null) =>
-        EnviarAsync<ApiMessageDto>(HttpMethod.Patch, $"api/sprints/{id}/estado", new
-        {
-            NuevoEstado = nuevoEstado,
-            DestinoIncompletas = destinoIncompletas
-        });
+    public Task<ApiResult<ApiMessageDto>> CambiarEstadoSprintAsync(int id, string nuevoEstado) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Patch, $"api/sprints/{id}/estado", new { NuevoEstado = nuevoEstado });
 
     public Task<ApiResult<ApiMessageDto>> EliminarSprintAsync(int id) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Delete, $"api/sprints/{id}");

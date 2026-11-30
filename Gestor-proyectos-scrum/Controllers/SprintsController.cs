@@ -304,13 +304,9 @@ public class SprintsController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = Permisos.SprintsGestionar)]
-    public async Task<IActionResult> Cerrar(int id, string? destinoIncompletas, string? returnUrl)
+    public async Task<IActionResult> Cerrar(int id, string? returnUrl)
     {
-        var destino = string.Equals(destinoIncompletas, "Replanificada", StringComparison.OrdinalIgnoreCase)
-            ? "Replanificada"
-            : "Devuelta";
-
-        var resultado = await _apiClient.CambiarEstadoSprintAsync(id, "Cerrado", destino);
+        var resultado = await _apiClient.CambiarEstadoSprintAsync(id, "Cerrado");
         if (resultado.Exito)
         {
             TempData["Mensaje"] = resultado.Datos?.Mensaje ?? "Sprint cerrado correctamente.";

@@ -200,7 +200,6 @@ public class ActualizarSprintRequest
 public class CambiarEstadoSprintRequest
 {
     public string NuevoEstado { get; set; } = string.Empty;
-    public string? DestinoIncompletas { get; set; }
 }
 
 // =========================================================================

@@ -627,17 +627,11 @@
                     <input type="hidden" name="returnUrl" value="@returnUrl" />
 
                     <div class="modal-body p-4">
-                        <p class="small text-muted mb-3">
+                        <p class="small text-muted mb-0">
                             Las historias cuyas tareas estén 100% en estado <strong>Finalizado</strong> se marcarán automáticamente como <strong>Terminada</strong>.
-                            Las historias incompletas regresarán al Product Backlog en estado <strong>Lista</strong> con el resultado seleccionado:
+                            Las historias incompletas se quedan comprometidas en este Sprint, con sus tareas pendientes tal cual: después, en
+                            <strong>Planificación &rarr; Historias no terminadas</strong>, decides si se trasladan al siguiente Sprint o regresan al Backlog.
                         </p>
-                        <div class="mb-2">
-                            <label class="form-label fw-semibold text-dark small">Destino para historias incompletas <span class="text-danger">*</span></label>
-                            <select name="destinoIncompletas" class="form-select">
-                                <option value="Devuelta">Devuelta al Product Backlog (Estado = Lista)</option>
-                                <option value="Replanificada">Replanificada para siguiente Sprint (Estado = Lista)</option>
-                            </select>
-                        </div>
                     </div>
 
                     <div class="modal-footer bg-light px-4 py-3">

@@ -415,7 +415,7 @@ public static class SprintsEndpoints
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el Sprint con ID {id}."));
             }
 
-            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, sprint.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, sprint.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext), transaccion))
             {
                 await transaccion.RollbackAsync();
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
@@ -471,10 +471,6 @@ public static class SprintsEndpoints
             if (string.Equals(sprint.Estado, "Activo", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(nuevoEstado, "Cerrado", StringComparison.OrdinalIgnoreCase))
             {
-                var destinoIncompletas = string.Equals(req.DestinoIncompletas?.Trim(), "Replanificada", StringComparison.OrdinalIgnoreCase)
-                    ? "Replanificada"
-                    : "Devuelta";
-
                 var historiasSprint = (await conexion.QueryAsync<HistoriaCierreEvaluacionRow>(@"
                     SELECT
                         sh.IdSprintHistoria,
@@ -491,8 +487,7 @@ public static class SprintsEndpoints
 
                 var idsSprintHistoriaTerminadas = new List<int>();
                 var idsHistoriaTerminadas = new List<int>();
-                var idsSprintHistoriaIncompletas = new List<int>();
-                var idsHistoriaIncompletas = new List<int>();
+                var cantidadIncompletas = 0;
 
                 foreach (var h in historiasSprint)
                 {
@@ -503,8 +498,7 @@ public static class SprintsEndpoints
                     }
                     else
                     {
-                        idsSprintHistoriaIncompletas.Add(h.IdSprintHistoria);
-                        idsHistoriaIncompletas.Add(h.IdHistoria);
+                        cantidadIncompletas++;
                     }
                 }
 
@@ -525,29 +519,16 @@ public static class SprintsEndpoints
                         transaction: transaccion);
                 }
 
-                if (idsSprintHistoriaIncompletas.Count > 0)
-                {
-                    await conexion.ExecuteAsync(@"
-                        UPDATE SprintHistorias
-                        SET Resultado = @Destino
-                        WHERE IdSprintHistoria IN @Ids;",
-                        new { Destino = destinoIncompletas, Ids = idsSprintHistoriaIncompletas },
-                        transaction: transaccion);
-
-                    await conexion.ExecuteAsync(@"
-                        UPDATE HistoriasUsuario
-                        SET Estado = 'Lista'
-                        WHERE IdHistoria IN @Ids;",
-                        new { Ids = idsHistoriaIncompletas },
-                        transaction: transaccion);
-                }
+                // Fase 6: las historias incompletas se quedan "Comprometida" en este Sprint ya Cerrado,
+                // con sus tareas sin finalizar intactas; el SM decide después, en Planificación
+                // ("Historias no terminadas"), si las traslada a otro Sprint o las regresa al Backlog.
 
                 await conexion.ExecuteAsync(
                     "UPDATE Sprints SET Estado = 'Cerrado' WHERE IdSprint = @IdSprint;",
                     new { IdSprint = id },
                     transaction: transaccion);
 
-                var resumenCierre = $"Sprint '{sprint.Nombre}' ({sprint.ProyectoCodigo}) cerrado. Historias terminadas: {idsHistoriaTerminadas.Count}. Historias incompletas ({destinoIncompletas} al Product Backlog en estado Lista): {idsHistoriaIncompletas.Count}.";
+                var resumenCierre = $"Sprint '{sprint.Nombre}' ({sprint.ProyectoCodigo}) cerrado. Historias terminadas: {idsHistoriaTerminadas.Count}. Historias incompletas pendientes de decisión en Planificación: {cantidadIncompletas}.";
 
                 await auditoria.RegistrarAsync(
                     conexion,
