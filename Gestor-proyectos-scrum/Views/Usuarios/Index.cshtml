@@ -384,7 +384,7 @@
                                     <select name="IdRol" class="form-select" required data-msg-required="Seleccione un rol SCRUM para el usuario.">
                                         @foreach (var rol in Model.Roles)
                                         {
-                                            <option value="@rol.IdRol" selected="@(rol.Nombre == "Miembro del Equipo" ? "selected" : null)">@rol.Nombre</option>
+                                            <option value="@rol.IdRol" selected="@(rol.Nombre == "Desarrollador" ? "selected" : null)">@rol.Nombre</option>
                                         }
                                     </select>
                                 </div>

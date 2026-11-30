@@ -10,7 +10,7 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// Consume la Minimal API (Gestor-proyectos-scrum.Api) mediante ScrumApiClient;
 /// no accede directamente a MySQL.
 /// Admin y PO gestionan; SM solo ve. Cliente/DetalleCliente son la vista cliente
-/// (Miembro del Equipo), por eso cada acción lleva su propio [Authorize] en vez de
+/// (Desarrollador), por eso cada acción lleva su propio [Authorize] en vez de
 /// uno a nivel de clase: este controller mezcla ambas vistas.
 /// </summary>
 public class ProyectosController : Controller
@@ -387,7 +387,7 @@ public class ProyectosController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente()
     {
         var resultado = await _apiClient.ObtenerProyectosClienteAsync();
@@ -400,7 +400,7 @@ public class ProyectosController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> DetalleCliente(int id)
     {
         var resultado = await _apiClient.ObtenerDetalleClienteProyectoAsync(id);

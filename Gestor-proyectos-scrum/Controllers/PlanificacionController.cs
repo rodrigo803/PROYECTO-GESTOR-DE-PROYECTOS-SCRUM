@@ -10,7 +10,7 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// Consume la Minimal API (Gestor-proyectos-scrum.Api) mediante ScrumApiClient;
 /// no accede directamente a MySQL.
 /// Admin, PO y SM planifican; aceptar/rechazar solo Admin y PO. Cliente es la vista
-/// cliente (Miembro del Equipo), por eso cada acción lleva su propio [Authorize].
+/// cliente (Desarrollador), por eso cada acción lleva su propio [Authorize].
 /// </summary>
 public class PlanificacionController : Controller
 {
@@ -70,7 +70,7 @@ public class PlanificacionController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente(int? idProyecto, int? idSprint)
     {
         var proyectos = (await _apiClient.ObtenerProyectosDeMiembroAsync()).Datos ?? new List<ProyectoOpcion>();

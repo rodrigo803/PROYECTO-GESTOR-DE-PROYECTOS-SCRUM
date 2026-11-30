@@ -68,7 +68,7 @@ public class UsuariosController : Controller
         var vm = new CrearUsuarioViewModel
         {
             Activo = true,
-            IdRol = roles.FirstOrDefault(r => r.Nombre == "Miembro del Equipo")?.IdRol ?? 4,
+            IdRol = roles.FirstOrDefault(r => r.Nombre == "Desarrollador")?.IdRol ?? 4,
             RolesDisponibles = roles
         };
 

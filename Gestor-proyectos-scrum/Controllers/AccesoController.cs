@@ -70,7 +70,7 @@ public class AccesoController : Controller
         return RedirectToInicio(usuario.RolNombre);
     }
 
-    /// <summary>La vista depende del rol: Miembro del Equipo va directo a su inicio cliente, el resto a Home/Index.</summary>
+    /// <summary>La vista depende del rol: Desarrollador va directo a su inicio cliente, el resto a Home/Index.</summary>
     private IActionResult RedirectToInicio(string rol) =>
         Permisos.EsVistaCliente(rol)
             ? RedirectToAction("InicioCliente", "Home")

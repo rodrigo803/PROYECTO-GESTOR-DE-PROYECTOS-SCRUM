@@ -12,49 +12,53 @@ public static class Permisos
     public const string Administrador = "Administrador";
     public const string ProductOwner = "Product Owner";
     public const string ScrumMaster = "Scrum Master";
-    public const string Miembro = "Miembro del Equipo";
+    public const string Desarrollador = "Desarrollador";
 
-    /// <summary>Roles que usan la vista administrativa (_Layout). Miembro del Equipo usa solo _LayoutCliente.</summary>
+    /// <summary>Roles que usan la vista administrativa (_Layout). Desarrollador usa solo _LayoutCliente.</summary>
     public const string VistaAdministrativa = Administrador + "," + ProductOwner + "," + ScrumMaster;
-    public const string VistaCliente = Miembro;
+    public const string VistaCliente = Desarrollador;
 
-    // Usuarios: solo Administrador (ver y gestionar).
+    // Usuarios: solo Administrador (ver y gestionar). Es la única gestión que le queda al Admin;
+    // el resto de los módulos los gestionan PO/SM (ver el detalle de cada permiso más abajo).
     public const string UsuariosAcceso = Administrador;
 
-    // Proyectos: Admin y PO gestionan; SM solo ve.
-    public const string ProyectosVer = VistaAdministrativa;
-    public const string ProyectosGestionar = Administrador + "," + ProductOwner;
+    // Proyectos: el Product Owner los crea y edita; SM solo ve los suyos. El Administrador no entra aquí.
+    public const string ProyectosVer = ProductOwner + "," + ScrumMaster;
+    public const string ProyectosGestionar = ProductOwner;
 
-    // Product Backlog: Admin y PO gestionan; SM solo ve.
-    public const string BacklogVer = VistaAdministrativa;
-    public const string BacklogGestionar = Administrador + "," + ProductOwner;
+    // Product Backlog: el Product Owner gestiona; SM solo ve.
+    public const string BacklogVer = ProductOwner + "," + ScrumMaster;
+    public const string BacklogGestionar = ProductOwner;
 
-    // Sprints: Admin y SM gestionan; PO solo ve.
-    public const string SprintsVer = VistaAdministrativa;
-    public const string SprintsGestionar = Administrador + "," + ScrumMaster;
+    // Sprints: el Scrum Master gestiona; PO solo ve.
+    public const string SprintsVer = ProductOwner + "," + ScrumMaster;
+    public const string SprintsGestionar = ScrumMaster;
 
-    // Planificación: Admin, PO y SM planifican (comprometer/quitar/regresar/replanificar);
-    // aceptar/rechazar historias solo Admin y PO.
-    public const string PlanificacionVer = VistaAdministrativa;
-    public const string PlanificacionPlanificar = VistaAdministrativa;
-    public const string PlanificacionAprobar = Administrador + "," + ProductOwner;
+    // Planificación: PO y SM planifican (comprometer/quitar/regresar/replanificar);
+    // aceptar/rechazar historias solo el Product Owner.
+    public const string PlanificacionVer = ProductOwner + "," + ScrumMaster;
+    public const string PlanificacionPlanificar = ProductOwner + "," + ScrumMaster;
+    public const string PlanificacionAprobar = ProductOwner;
 
-    // Tareas: Admin y SM gestionan y asignan; PO solo ve.
-    public const string TareasVer = VistaAdministrativa;
-    public const string TareasGestionar = Administrador + "," + ScrumMaster;
+    // Tareas: el Scrum Master gestiona y asigna; PO solo ve.
+    public const string TareasVer = ProductOwner + "," + ScrumMaster;
+    public const string TareasGestionar = ScrumMaster;
 
-    // Tablero, Impedimentos, Retrospectiva, Dashboard: Admin, PO y SM (sin distinción ver/gestionar).
+    // Tablero, Impedimentos, Retrospectiva: PO y SM (sin distinción ver/gestionar).
     // Los controllers de Tablero/Impedimentos/Retrospectiva son de Proyecto Final y todavía no existen.
-    public const string TableroAcceso = VistaAdministrativa;
-    public const string ImpedimentosAcceso = VistaAdministrativa;
-    public const string RetrospectivasAcceso = VistaAdministrativa;
-    public const string DashboardAcceso = VistaAdministrativa;
+    public const string TableroAcceso = ProductOwner + "," + ScrumMaster;
+    public const string ImpedimentosAcceso = ProductOwner + "," + ScrumMaster;
+    public const string RetrospectivasAcceso = ProductOwner + "," + ScrumMaster;
+
+    // Dashboard (elegir el proyecto activo): todo el que tiene proyectos propios. El Administrador
+    // no tiene proyectos (solo gestiona Usuarios), así que no entra aquí.
+    public const string DashboardAcceso = ProductOwner + "," + ScrumMaster;
 
     /// <summary>Para los enlaces del sidebar: true si el rol es de la vista administrativa.</summary>
     public static bool EsVistaAdministrativa(string rol) => rol is Administrador or ProductOwner or ScrumMaster;
 
-    /// <summary>Para los enlaces del sidebar: true si el rol es el de la vista cliente (Miembro del Equipo).</summary>
-    public static bool EsVistaCliente(string rol) => rol == Miembro;
+    /// <summary>Para los enlaces del sidebar: true si el rol es el de la vista cliente (Desarrollador).</summary>
+    public static bool EsVistaCliente(string rol) => rol == Desarrollador;
 
     public static bool TieneUnoDeLosRoles(string rol, string rolesSeparadosPorComa) =>
         rolesSeparadosPorComa.Split(',').Contains(rol);

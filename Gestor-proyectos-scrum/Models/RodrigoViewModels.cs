@@ -49,13 +49,13 @@ public class PerfilActivoViewModel
     public bool EsAdministrador => string.Equals(Rol, "Administrador", StringComparison.OrdinalIgnoreCase);
     public bool EsProductOwner => string.Equals(Rol, "Product Owner", StringComparison.OrdinalIgnoreCase);
     public bool EsScrumMaster => string.Equals(Rol, "Scrum Master", StringComparison.OrdinalIgnoreCase);
-    public bool EsMiembroEquipo => string.Equals(Rol, "Miembro del Equipo", StringComparison.OrdinalIgnoreCase);
+    public bool EsDesarrollador => string.Equals(Rol, "Desarrollador", StringComparison.OrdinalIgnoreCase);
 
-    // Sprints y Tareas: Admin y SM gestionan (crean/editan/asignan/aprueban/eliminan); PO solo ve.
-    public bool PuedeGestionarSprints => EsAdministrador || EsScrumMaster;
-    public bool PuedeGestionarTareas => EsAdministrador || EsScrumMaster;
-    public bool PuedeAprobarTareas => EsAdministrador || EsScrumMaster;
-    public bool PuedeEliminarTareas => EsAdministrador || EsScrumMaster;
+    // Sprints y Tareas: el Scrum Master gestiona (crea/edita/asigna/aprueba/elimina); PO solo ve.
+    public bool PuedeGestionarSprints => EsScrumMaster;
+    public bool PuedeGestionarTareas => EsScrumMaster;
+    public bool PuedeAprobarTareas => EsScrumMaster;
+    public bool PuedeEliminarTareas => EsScrumMaster;
 }
 
 // =========================================================================

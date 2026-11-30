@@ -10,7 +10,7 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// y Aprobaciones/Rechazos (Aprobaciones).
 /// Consume la Minimal API mediante ScrumApiClient.
 /// Admin y SM gestionan y asignan; PO solo ve. Cliente/RegistrarAvanceCliente son la vista
-/// cliente (Miembro del Equipo, "Mis tareas"), por eso cada acción lleva su propio
+/// cliente (Desarrollador, "Mis tareas"), por eso cada acción lleva su propio
 /// [Authorize] en vez de uno a nivel de clase.
 /// </summary>
 public class TareasController : Controller
@@ -369,7 +369,7 @@ public class TareasController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente()
     {
         var tareasRes = await _apiClient.ObtenerTareasAsync(idResponsable: _usuarioActual.IdUsuario);
@@ -413,7 +413,7 @@ public class TareasController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> RegistrarAvanceCliente(int? id, RegistrarCheckpointViewModel model)
     {
         var targetId = model.IdTarea > 0 ? model.IdTarea : (id ?? 0);

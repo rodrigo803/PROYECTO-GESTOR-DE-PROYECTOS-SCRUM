@@ -13,7 +13,7 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// (sesión y permisos) se quedan aquí, las reglas de negocio con datos de la base
 /// (prioridad/estado válidos, estimación y criterios, aprobaciones, Sprints) las valida
 /// la Api.
-/// Admin y PO gestionan; SM solo ve. Cliente es la vista cliente (Miembro del Equipo),
+/// Admin y PO gestionan; SM solo ve. Cliente es la vista cliente (Desarrollador),
 /// por eso cada acción lleva su propio [Authorize] en vez de uno a nivel de clase.
 /// </summary>
 public class BacklogController : Controller
@@ -102,7 +102,7 @@ public class BacklogController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
+    [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente(int? proyectoId)
     {
         var proyectosRes = await _apiClient.ObtenerProyectosBacklogAsync();
