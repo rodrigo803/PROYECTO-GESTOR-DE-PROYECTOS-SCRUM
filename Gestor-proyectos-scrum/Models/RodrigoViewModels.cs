@@ -766,6 +766,9 @@ public class TareaDetailsViewModel
     public List<AprobacionTareaItemViewModel> Aprobaciones { get; set; } = new();
     public List<ImpedimentoResumenViewModel> ImpedimentosSprint { get; set; } = new();
 
+    /// <summary>Fase 7: microtareas del Desarrollador responsable, de solo lectura en esta vista administrativa.</summary>
+    public MicrotareasTareaItem Microtareas { get; set; } = new();
+
     public RegistrarCheckpointViewModel NuevoCheckpoint { get; set; } = new();
     public RegistrarAprobacionViewModel NuevaAprobacion { get; set; } = new();
 
