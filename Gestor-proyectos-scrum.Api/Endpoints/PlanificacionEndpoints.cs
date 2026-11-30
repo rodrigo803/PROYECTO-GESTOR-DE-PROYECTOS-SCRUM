@@ -353,6 +353,30 @@ public static class PlanificacionEndpoints
         })
         .RequireRoles(RolesPlanificar);
 
+        // Fase 6: traslada TODAS las historias no terminadas del proyecto a un Sprint Planificado.
+        group.MapPost("/proyectos/{idProyecto:int}/trasladar-pendientes", async (
+            int idProyecto, ReplanificarRequest req, HttpContext httpContext, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            try
+            {
+                var (cantidad, puntos) = await TrasladarPendientesAsync(conexion, idProyecto, req.IdSprintDestino, idActor, auditoria);
+                return Results.Ok(new ApiMessageResponse($"Se trasladaron {cantidad} historia(s) ({puntos} pts) al nuevo Sprint.", idProyecto));
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiErrorResponse(ex.Message));
+            }
+        })
+        .RequireRoles(RolesPlanificar);
+
         // ---------- Mutaciones: aprobar (Product Owner) ----------
 
         group.MapPost("/sprints/{idSprint:int}/historias/{idHistoria:int}/aceptar", async (
@@ -824,24 +848,112 @@ public static class PlanificacionEndpoints
                     $"El Sprint destino no tiene capacidad: disponibles {disponibles} pts, la historia {vieja.Codigo} necesita {puntosHistoria} pts.");
             }
 
-            await conexion.ExecuteAsync(
-                "update SprintHistorias set Resultado = 'Replanificada' where IdSprintHistoria = @IdSprintHistoria;",
-                new { IdSprintHistoria = idSprintHistoria }, transaccion);
-
-            await conexion.ExecuteAsync(
-                "insert into SprintHistorias (IdSprint, IdHistoria, Resultado) values (@IdSprint, @IdHistoria, 'Comprometida');",
-                new { IdSprint = idSprintDestino, vieja.IdHistoria }, transaccion);
-
-            var idSprintHistoriaNueva = await conexion.ExecuteScalarAsync<int>("select last_insert_id();", transaction: transaccion);
-
-            await conexion.ExecuteAsync(
-                "update Tareas set IdSprintHistoria = @Nueva where IdSprintHistoria = @Vieja and Estado <> 'Finalizado';",
-                new { Nueva = idSprintHistoriaNueva, Vieja = idSprintHistoria }, transaccion);
+            await MoverHistoriaAUnSprintAsync(conexion, transaccion, idSprintHistoria, vieja.IdHistoria, idSprintDestino);
 
             await auditoria.RegistrarAsync(conexion, idUsuarioActual, "Replanificar historia", "Sprints", idSprintDestino,
                 $"Replanificó la historia {vieja.Codigo} al nuevo Sprint; sus tareas no Finalizadas se movieron con ella.", transaccion);
 
             await transaccion.CommitAsync();
+        }
+        catch
+        {
+            await transaccion.RollbackAsync();
+            throw;
+        }
+    }
+
+    /// <summary>Mueve una historia comprometida de un Sprint a otro: marca la fila vieja como
+    /// Replanificada, crea la nueva como Comprometida y arrastra las tareas no Finalizadas.</summary>
+    private static async Task MoverHistoriaAUnSprintAsync(
+        MySqlConnection conexion, MySqlTransaction transaccion, int idSprintHistoriaOrigen, int idHistoria, int idSprintDestino)
+    {
+        await conexion.ExecuteAsync(
+            "update SprintHistorias set Resultado = 'Replanificada' where IdSprintHistoria = @IdSprintHistoriaOrigen;",
+            new { IdSprintHistoriaOrigen = idSprintHistoriaOrigen }, transaccion);
+
+        await conexion.ExecuteAsync(
+            "insert into SprintHistorias (IdSprint, IdHistoria, Resultado) values (@IdSprint, @IdHistoria, 'Comprometida');",
+            new { IdSprint = idSprintDestino, IdHistoria = idHistoria }, transaccion);
+
+        var idSprintHistoriaNueva = await conexion.ExecuteScalarAsync<int>("select last_insert_id();", transaction: transaccion);
+
+        await conexion.ExecuteAsync(
+            "update Tareas set IdSprintHistoria = @Nueva where IdSprintHistoria = @Vieja and Estado <> 'Finalizado';",
+            new { Nueva = idSprintHistoriaNueva, Vieja = idSprintHistoriaOrigen }, transaccion);
+    }
+
+    /// <summary>Fase 6: traslada TODAS las historias no terminadas de Sprints Cerrados del proyecto
+    /// a un Sprint Planificado, en una sola transacción. Si el total supera la capacidad disponible
+    /// del destino, no traslada nada.</summary>
+    private static async Task<(int Cantidad, int Puntos)> TrasladarPendientesAsync(
+        MySqlConnection conexion, int idProyecto, int idSprintDestino, int idUsuarioActual, AuditoriaService auditoria)
+    {
+        using var transaccion = await conexion.BeginTransactionAsync();
+
+        try
+        {
+            var destino = await conexion.QueryFirstOrDefaultAsync<SprintParaComprometerFila>(
+                "select IdProyecto, Estado, CapacidadPuntos from Sprints where IdSprint = @IdSprintDestino for update;",
+                new { IdSprintDestino = idSprintDestino }, transaccion);
+
+            if (destino is null)
+            {
+                throw new InvalidOperationException("El Sprint destino no existe.");
+            }
+
+            if (destino.Estado != "Planificado")
+            {
+                throw new InvalidOperationException("El Sprint destino debe estar Planificado.");
+            }
+
+            if (destino.IdProyecto != idProyecto)
+            {
+                throw new InvalidOperationException("El Sprint destino debe ser del mismo proyecto.");
+            }
+
+            var pendientes = (await conexion.QueryAsync<ReplanificarOrigenFila>(
+                @"select sh.IdSprintHistoria, sh.IdHistoria, h.Codigo, h.Estimacion, s.Estado as EstadoSprint, s.IdProyecto
+                  from SprintHistorias sh
+                  join HistoriasUsuario h on h.IdHistoria = sh.IdHistoria
+                  join Sprints s on s.IdSprint = sh.IdSprint
+                  where s.IdProyecto = @IdProyecto and s.Estado = 'Cerrado' and sh.Resultado = 'Comprometida'
+                  for update;",
+                new { IdProyecto = idProyecto }, transaccion)).ToList();
+
+            if (pendientes.Count == 0)
+            {
+                throw new InvalidOperationException("No hay historias no terminadas para trasladar.");
+            }
+
+            var puntosYaComprometidos = await conexion.ExecuteScalarAsync<int>(
+                @"select coalesce(sum(h2.Estimacion), 0)
+                  from SprintHistorias sh2
+                  join HistoriasUsuario h2 on h2.IdHistoria = sh2.IdHistoria
+                  where sh2.IdSprint = @IdSprintDestino and sh2.Resultado = 'Comprometida';",
+                new { IdSprintDestino = idSprintDestino }, transaccion);
+
+            var puntosPendientes = pendientes.Sum(p => p.Estimacion ?? 0);
+
+            if (puntosYaComprometidos + puntosPendientes > destino.CapacidadPuntos)
+            {
+                var disponibles = destino.CapacidadPuntos - puntosYaComprometidos;
+                var sobran = puntosPendientes - disponibles;
+                throw new InvalidOperationException(
+                    $"El Sprint destino no tiene capacidad para las {pendientes.Count} historias pendientes ({puntosPendientes} pts); " +
+                    $"sobran {sobran} pts (disponibles: {disponibles} pts). No se trasladó ninguna; muévelas individualmente.");
+            }
+
+            foreach (var historia in pendientes)
+            {
+                await MoverHistoriaAUnSprintAsync(conexion, transaccion, historia.IdSprintHistoria, historia.IdHistoria, idSprintDestino);
+            }
+
+            await auditoria.RegistrarAsync(conexion, idUsuarioActual, "Replanificar historia", "Sprints", idSprintDestino,
+                $"Trasladó {pendientes.Count} historia(s) no terminada(s) ({puntosPendientes} pts) al nuevo Sprint; sus tareas no Finalizadas se movieron con ellas.",
+                transaccion);
+
+            await transaccion.CommitAsync();
+            return (pendientes.Count, puntosPendientes);
         }
         catch
         {

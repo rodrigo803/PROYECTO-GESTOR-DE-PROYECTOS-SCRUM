@@ -234,4 +234,23 @@ public class PlanificacionController : Controller
 
         return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
     }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.PlanificacionPlanificar)]
+    public async Task<IActionResult> TrasladarPendientes(int idProyecto, int idSprint, int idSprintDestino)
+    {
+        if (!_usuarioActual.PuedePlanificarSprint())
+        {
+            TempData["Error"] = "No tienes permisos para planificar el Sprint.";
+            return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
+        }
+
+        var resultado = await _apiClient.TrasladarPendientesAsync(idProyecto, idSprintDestino);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Las historias no terminadas se trasladaron al nuevo Sprint."
+            : resultado.Error ?? "No fue posible trasladar las historias no terminadas.";
+
+        return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
+    }
 }

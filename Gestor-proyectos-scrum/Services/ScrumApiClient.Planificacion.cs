@@ -56,4 +56,7 @@ public partial class ScrumApiClient
 
     public Task<ApiResult<ApiMessageDto>> ReplanificarAsync(int idSprintHistoria, int idSprintDestino) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/sprint-historias/{idSprintHistoria}/replanificar", new { IdSprintDestino = idSprintDestino });
+
+    public Task<ApiResult<ApiMessageDto>> TrasladarPendientesAsync(int idProyecto, int idSprintDestino) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/proyectos/{idProyecto}/trasladar-pendientes", new { IdSprintDestino = idSprintDestino });
 }
