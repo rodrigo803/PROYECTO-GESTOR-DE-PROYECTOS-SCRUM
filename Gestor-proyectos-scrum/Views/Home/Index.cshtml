@@ -79,6 +79,19 @@
             {
                 <p class="small text-danger mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Asigna la capacidad de los desarrolladores en Proyectos &rarr; Detalle &rarr; Capacidad y entrega.</p>
             }
+
+            @if (p.PuntosEstimadosTotal > 0)
+            {
+                <hr class="my-3" />
+                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                    <span class="small fw-semibold text-dark">Avance del proyecto</span>
+                    <span class="small text-muted">@p.PuntosCompletados de @p.PuntosEstimadosTotal pts (@p.PorcentajeCompletado%)</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div class="progress-bar bg-success" role="progressbar" style="width: @p.PorcentajeCompletado%;"
+                         aria-valuenow="@p.PorcentajeCompletado" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            }
         </div>
     </div>
 }

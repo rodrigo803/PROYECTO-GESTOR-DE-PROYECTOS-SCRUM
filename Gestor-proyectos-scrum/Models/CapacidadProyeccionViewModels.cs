@@ -51,4 +51,10 @@ public class ProyeccionEntregaViewModel
     public int? SprintsNecesarios { get; set; }
     public int? DuracionEstimadaDias { get; set; }
     public DateTime? FechaEstimadaEntrega { get; set; }
+
+    // Fase 6: puntos completados del proyecto vs. total estimado, para la barra de progreso del Dashboard.
+    public int PuntosCompletados { get; set; }
+    public int PuntosEstimadosTotal { get; set; }
+
+    public int PorcentajeCompletado => PuntosEstimadosTotal > 0 ? (int)Math.Round(PuntosCompletados * 100.0 / PuntosEstimadosTotal) : 0;
 }

@@ -840,7 +840,9 @@ public static class ProyectosEndpoints
         var pendientes = await conexion.QuerySingleAsync<PendientesRow>(@"
             SELECT
                 COALESCE(SUM(CASE WHEN Estado <> 'Terminada' AND Estimacion > 0 THEN Estimacion ELSE 0 END), 0) AS PuntosPendientes,
-                COALESCE(SUM(CASE WHEN Estado <> 'Terminada' AND Estimacion <= 0 THEN 1 ELSE 0 END), 0) AS HistoriasSinEstimar
+                COALESCE(SUM(CASE WHEN Estado <> 'Terminada' AND Estimacion <= 0 THEN 1 ELSE 0 END), 0) AS HistoriasSinEstimar,
+                COALESCE(SUM(CASE WHEN Estado = 'Terminada' THEN Estimacion ELSE 0 END), 0) AS PuntosCompletados,
+                COALESCE(SUM(Estimacion), 0) AS PuntosEstimadosTotal
             FROM HistoriasUsuario WHERE IdProyecto = @IdProyecto;",
             new { IdProyecto = idProyecto });
 
@@ -876,7 +878,9 @@ public static class ProyectosEndpoints
             TieneCapacidad = capacidad.CapacidadTotal > 0,
             SprintsNecesarios = sprintsNecesarios,
             DuracionEstimadaDias = duracionEstimadaDias,
-            FechaEstimadaEntrega = fechaEstimadaEntrega
+            FechaEstimadaEntrega = fechaEstimadaEntrega,
+            PuntosCompletados = pendientes.PuntosCompletados,
+            PuntosEstimadosTotal = pendientes.PuntosEstimadosTotal
         };
     }
 
@@ -884,6 +888,8 @@ public static class ProyectosEndpoints
     {
         public int PuntosPendientes { get; set; }
         public int HistoriasSinEstimar { get; set; }
+        public int PuntosCompletados { get; set; }
+        public int PuntosEstimadosTotal { get; set; }
     }
 
     private static async Task<ProyectoDetalleDto?> ObtenerDetalleAsync(MySqlConnection conexion, int idProyecto)
