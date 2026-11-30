@@ -77,3 +77,16 @@ Sin cambios de estructura. Se corrigió el cierre de Sprint (`PATCH /api/sprints
 | Aviso en Sprints cuando, al cerrar, quedan historias sin terminar, con enlace a esa sección | `Sprints/Details`, Sprint ya Cerrado: si quedan historias `Comprometida`, una alerta con enlace a Planificación |
 | Avance del Sprint: puntos comprometidos vs. completados, y por historia sus tareas con estado y % | Pantalla nueva `Avance/Index` (rol `Permisos.AvanceVer` = PO y SM); `GET /api/avance/sprints/{id}` usa `vw_AvanceSprint`/`vw_AvanceHistoria` para el avance ponderado por esfuerzo de tareas, y calcula aparte los puntos por `Estimacion` de la historia; enlace nuevo en el sidebar |
 | Dashboard: puntos completados del proyecto vs. total estimado, con barra de progreso | Se agregaron `PuntosCompletados`/`PuntosEstimadosTotal` a `GET /api/proyectos/{id}/proyeccion` (ya usado por el Dashboard); barra de progreso en `Home/Index` |
+
+## Fase 7: microtareas y reportar impedimento desde "Mis Tareas"
+
+La tabla `Microtareas` ya existía en v3 sin ningún código de aplicación; no hizo falta tocar la estructura. Se amplió el acceso de lectura de `GET /api/tareas/{id}` (detalle de una tarea) para incluir también al Desarrollador, pero solo sobre su propia tarea (403 si no es el responsable); antes ese endpoint era exclusivo de PO/SM. Se agregó `GET /api/impedimentos/por-tarea/{idTarea}` (mismo criterio: PO/SM ven cualquiera, el Desarrollador solo las de sus propias tareas) para que "Mis Tareas" muestre el estado y el comentario de resolución sin exponer los impedimentos de otros.
+
+| Qué pidió el profesor | Dónde se ve en la app |
+|---|---|
+| El Desarrollador crea microtareas (descripción, fecha, horas > 0) dentro de su tarea, las marca completadas y ve el total de horas de la tarea y del día | Pantalla nueva `Tareas/DetalleCliente/{id}` (enlace "Detalle" en cada tarea de `Tareas/Cliente`); `GET/POST /api/tareas/{id}/microtareas`, `POST /api/microtareas/{id}/completar` (rol Desarrollador, solo si es el responsable de la tarea) |
+| Editar o eliminar solo sus propias microtareas, mientras la tarea no esté Finalizada | `PUT`/`DELETE /api/microtareas/{id}` validan `IdUsuario` del autor y que la tarea no esté `Finalizado` |
+| El SM ve las microtareas y horas en el detalle de la tarea (vista administrativa), solo lectura | `Tareas/Details` (PO/SM) agrega una sección de solo lectura con la lista y los totales, sin botones de edición |
+| Botón "Reportar impedimento" en cada tarea propia (descripción y severidad), reutilizando el endpoint existente | `Tareas/DetalleCliente` llama a `POST /api/impedimentos` (el mismo de HU-09), autogenerando el título a partir del título de la tarea |
+| En Mis Tareas, la tarea con impedimento activo se ve marcada, y el Desarrollador ve el estado (Abierto/En atención/Resuelto) y el comentario de resolución de sus impedimentos | La marca ya existía (`TareaDto.Bloqueada`); la lista de impedimentos con estado y `Solucion` se agregó en `Tareas/DetalleCliente`, vía el nuevo `GET /api/impedimentos/por-tarea/{id}` |
+| Reemplazar el "Próximamente" de Impedimentos en `_SidebarCliente` si ya no aplica | Se quitó: la función ahora vive dentro de "Mis Tareas" por tarea, no como pantalla separada |
