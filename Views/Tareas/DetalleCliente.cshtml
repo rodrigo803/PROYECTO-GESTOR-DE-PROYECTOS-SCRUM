@@ -1,0 +1,325 @@
+@model Gestor_proyectos_scrum.Models.DetalleTareaClienteViewModel
+@{
+    ViewData["Title"] = "Detalle de Tarea";
+    Layout = "_LayoutCliente";
+    var t = Model.Tarea;
+    var puedeEditar = t.Estado != "Finalizado";
+    var severidades = new[] { "Crítica", "Alta", "Media", "Baja" };
+}
+
+@functions {
+    private static string ObtenerClaseEstadoTarea(string estado) => estado switch
+    {
+        "Finalizado" => "status-finalizado",
+        "En revisión" => "status-revision",
+        "En progreso" => "status-progreso",
+        _ => "status-pendiente"
+    };
+
+    private static string ObtenerClaseEstadoImpedimento(string estado) => estado switch
+    {
+        "Resuelto" => "bg-success-subtle text-success border-success-subtle",
+        "En atención" => "bg-warning-subtle text-warning-emphasis border-warning-subtle",
+        _ => "bg-danger-subtle text-danger border-danger-subtle"
+    };
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/modulos-rodrigo.css" asp-append-version="true" />
+}
+
+<nav aria-label="breadcrumb">
+    <ol class="breadcrumb mb-1 small text-muted">
+        <li class="breadcrumb-item text-muted"><a asp-action="Cliente">Mis Tareas</a></li>
+        <li class="breadcrumb-item active fw-medium" aria-current="page" style="color: var(--client-accent-hover);">Detalle</li>
+    </ol>
+</nav>
+
+<div class="card-custom p-4 mb-4">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+        <div>
+            <span class="badge bg-primary text-white">@t.HistoriaCodigo</span>
+            <h1 class="page-title h4 mt-2 mb-1">@t.Titulo</h1>
+            <p class="text-muted mb-0">@t.Descripcion</p>
+        </div>
+        <span class="status-badge-select @ObtenerClaseEstadoTarea(t.Estado)">
+            <span class="status-dot"></span>
+            <span class="status-text">@t.Estado</span>
+        </span>
+    </div>
+    <div class="d-flex flex-wrap gap-4 mt-3 small text-muted">
+        <span><strong class="text-primary">@t.PorcentajeAvance%</strong> de avance</span>
+        <span>Entrega estimada: @t.FechaEntregaEstimada.ToString("dd/MM/yyyy")</span>
+        @if (t.Atrasada) { <span class="badge badge-atrasada">Atrasada</span> }
+        @if (t.Bloqueada) { <span class="badge badge-bloqueada">Bloqueada por impedimento</span> }
+    </div>
+</div>
+
+<!-- ============================= -->
+<!-- MICROTAREAS                    -->
+<!-- ============================= -->
+<div class="card-custom mb-4">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="fw-bold text-dark mb-0"><i class="bi bi-list-check text-primary me-1"></i>Microtareas</h5>
+        <div class="small text-muted d-flex gap-3">
+            <span>Total de la tarea: <strong class="text-dark">@Model.Microtareas.TotalHorasTarea.ToString("0.#")h</strong></span>
+            <span>Hoy (todas tus tareas): <strong class="text-dark">@Model.Microtareas.TotalHorasHoy.ToString("0.#")h</strong></span>
+        </div>
+    </div>
+
+    @if (!Model.Microtareas.Microtareas.Any())
+    {
+        <div class="p-3 text-muted small">Todavía no has registrado microtareas.</div>
+    }
+    else
+    {
+        <!-- Tabla: escritorio -->
+        <div class="table-responsive d-none d-md-block">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="small text-muted">
+                        <th>Fecha</th>
+                        <th>Descripción</th>
+                        <th>Horas</th>
+                        <th>Completada</th>
+                        <th></th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Model.Microtareas.Microtareas)
+                    {
+                        <tr class="@(m.Completada ? "text-muted" : "")">
+                            <td>@m.Fecha.ToString("dd/MM/yyyy")</td>
+                            <td class="@(m.Completada ? "text-decoration-line-through" : "")">@m.Descripcion</td>
+                            <td>@m.Horas.ToString("0.#")h</td>
+                            <td>
+                                <form method="post" asp-action="CompletarMicrotarea" class="d-inline">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="idMicrotarea" value="@m.IdMicrotarea" />
+                                    <input type="hidden" name="idTarea" value="@t.IdTarea" />
+                                    <button type="submit" class="btn btn-sm @(m.Completada ? "btn-success" : "btn-outline-secondary")" @(puedeEditar ? "" : "disabled")>
+                                        <i class="bi @(m.Completada ? "bi-check-circle-fill" : "bi-circle")"></i>
+                                    </button>
+                                </form>
+                            </td>
+                            <td class="text-end">
+                                @if (puedeEditar)
+                                {
+                                    <button type="button" class="btn btn-sm btn-outline-primary"
+                                            data-bs-toggle="modal" data-bs-target="#modalEditarMicrotarea"
+                                            data-id="@m.IdMicrotarea" data-descripcion="@m.Descripcion"
+                                            data-fecha="@m.Fecha.ToString("yyyy-MM-dd")" data-horas="@m.Horas"
+                                            onclick="prepararModalEditarMicrotarea(this)">
+                                        <i class="bi bi-pencil"></i>
+                                    </button>
+                                    <form method="post" asp-action="EliminarMicrotarea" class="d-inline" onsubmit="return confirm('¿Eliminar esta microtarea?');">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="idMicrotarea" value="@m.IdMicrotarea" />
+                                        <input type="hidden" name="idTarea" value="@t.IdTarea" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                                    </form>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+
+        <!-- Tarjetas: móvil -->
+        <div class="d-md-none p-3 d-flex flex-column gap-2">
+            @foreach (var m in Model.Microtareas.Microtareas)
+            {
+                <div class="card-custom p-3">
+                    <div class="d-flex justify-content-between align-items-start">
+                        <div class="@(m.Completada ? "text-decoration-line-through text-muted" : "")">
+                            <strong>@m.Descripcion</strong>
+                            <div class="small text-muted">@m.Fecha.ToString("dd/MM/yyyy") · @m.Horas.ToString("0.#")h</div>
+                        </div>
+                    </div>
+                    <div class="d-flex gap-2 mt-2">
+                        <form method="post" asp-action="CompletarMicrotarea" class="flex-fill">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="idMicrotarea" value="@m.IdMicrotarea" />
+                            <input type="hidden" name="idTarea" value="@t.IdTarea" />
+                            <button type="submit" class="btn btn-sm w-100 @(m.Completada ? "btn-success" : "btn-outline-secondary")" @(puedeEditar ? "" : "disabled")>
+                                @(m.Completada ? "Completada" : "Marcar completada")
+                            </button>
+                        </form>
+                        @if (puedeEditar)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-primary"
+                                    data-bs-toggle="modal" data-bs-target="#modalEditarMicrotarea"
+                                    data-id="@m.IdMicrotarea" data-descripcion="@m.Descripcion"
+                                    data-fecha="@m.Fecha.ToString("yyyy-MM-dd")" data-horas="@m.Horas"
+                                    onclick="prepararModalEditarMicrotarea(this)">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form method="post" asp-action="EliminarMicrotarea" onsubmit="return confirm('¿Eliminar esta microtarea?');">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="idMicrotarea" value="@m.IdMicrotarea" />
+                                <input type="hidden" name="idTarea" value="@t.IdTarea" />
+                                <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+    }
+
+    @if (puedeEditar)
+    {
+        <div class="p-3 border-top">
+            <form method="post" asp-action="CrearMicrotarea" class="row g-2 align-items-end">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="IdTarea" value="@t.IdTarea" />
+                <div class="col-12 col-md-5">
+                    <label class="form-label small fw-semibold text-dark mb-1">Descripción</label>
+                    <input type="text" name="Descripcion" class="form-control" maxlength="300" required placeholder="¿Qué hiciste?" />
+                </div>
+                <div class="col-6 col-md-3">
+                    <label class="form-label small fw-semibold text-dark mb-1">Fecha</label>
+                    <input type="date" name="Fecha" class="form-control" value="@DateTime.Today.ToString("yyyy-MM-dd")" required />
+                </div>
+                <div class="col-6 col-md-2">
+                    <label class="form-label small fw-semibold text-dark mb-1">Horas</label>
+                    <input type="number" name="Horas" class="form-control" step="0.5" min="0.5" max="24" required />
+                </div>
+                <div class="col-12 col-md-2">
+                    <button type="submit" class="btn btn-primary w-100"><i class="bi bi-plus-lg"></i> Agregar</button>
+                </div>
+            </form>
+        </div>
+    }
+    else
+    {
+        <div class="p-3 border-top text-muted small">La tarea está Finalizada; no se pueden agregar ni modificar microtareas.</div>
+    }
+</div>
+
+<!-- ============================= -->
+<!-- IMPEDIMENTOS                   -->
+<!-- ============================= -->
+<div class="card-custom mb-4">
+    <div class="p-3 border-bottom d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <h5 class="fw-bold text-dark mb-0"><i class="bi bi-cone-striped text-danger me-1"></i>Impedimentos reportados</h5>
+        <button type="button" class="btn btn-sm btn-danger" data-bs-toggle="modal" data-bs-target="#modalReportarImpedimento">
+            <i class="bi bi-exclamation-triangle"></i> Reportar impedimento
+        </button>
+    </div>
+
+    @if (!Model.Impedimentos.Any())
+    {
+        <div class="p-3 text-muted small">No has reportado impedimentos en esta tarea.</div>
+    }
+    else
+    {
+        <div class="p-3 d-flex flex-column gap-2">
+            @foreach (var i in Model.Impedimentos)
+            {
+                <div class="card-custom p-3">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+                        <div>
+                            <strong>@i.Titulo</strong>
+                            <div class="small text-muted">@i.Descripcion</div>
+                        </div>
+                        <span class="badge border @ObtenerClaseEstadoImpedimento(i.Estado)">@i.Estado</span>
+                    </div>
+                    <div class="small text-muted mt-2">
+                        Severidad: <strong>@i.Severidad</strong> · Reportado: @i.FechaReporte.ToString("dd/MM/yyyy")
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(i.Solucion))
+                    {
+                        <div class="alert alert-success small mt-2 mb-0">
+                            <i class="bi bi-check-circle me-1"></i><strong>Resolución:</strong> @i.Solucion
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>
+
+<!-- Modal: Editar Microtarea -->
+<div class="modal fade" id="modalEditarMicrotarea" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">Editar microtarea</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" asp-action="EditarMicrotarea">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="IdMicrotarea" id="editMicroId" />
+                <input type="hidden" name="IdTarea" value="@t.IdTarea" />
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Descripción</label>
+                        <input type="text" name="Descripcion" id="editMicroDescripcion" class="form-control" maxlength="300" required />
+                    </div>
+                    <div class="row g-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Fecha</label>
+                            <input type="date" name="Fecha" id="editMicroFecha" class="form-control" required />
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold">Horas</label>
+                            <input type="number" name="Horas" id="editMicroHoras" class="form-control" step="0.5" min="0.5" max="24" required />
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-primary">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal: Reportar Impedimento -->
+<div class="modal fade" id="modalReportarImpedimento" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content border-0 shadow-lg">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title">Reportar impedimento</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"></button>
+            </div>
+            <form method="post" asp-action="ReportarImpedimentoCliente">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="IdTarea" value="@t.IdTarea" />
+                <div class="modal-body p-4">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold">Descripción</label>
+                        <textarea name="Descripcion" class="form-control" rows="3" maxlength="500" required placeholder="Describe el impedimento..."></textarea>
+                    </div>
+                    <div>
+                        <label class="form-label small fw-semibold">Severidad</label>
+                        <select name="Severidad" class="form-select">
+                            @foreach (var s in severidades)
+                            {
+                                <option value="@s" selected="@(s == "Media")">@s</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+                <div class="modal-footer bg-light">
+                    <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+                    <button type="submit" class="btn btn-danger">Reportar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+    <script>
+        function prepararModalEditarMicrotarea(btn) {
+            document.getElementById('editMicroId').value = btn.getAttribute('data-id') || '';
+            document.getElementById('editMicroDescripcion').value = btn.getAttribute('data-descripcion') || '';
+            document.getElementById('editMicroFecha').value = btn.getAttribute('data-fecha') || '';
+            document.getElementById('editMicroHoras').value = btn.getAttribute('data-horas') || '';
+        }
+    </script>
+}

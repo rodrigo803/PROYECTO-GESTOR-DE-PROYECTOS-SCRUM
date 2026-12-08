@@ -1,0 +1,109 @@
+﻿@model SeleccionProyectoActivoViewModel
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<!-- Encabezado de Página -->
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h1 class="page-title mb-0">Dashboard e Indicadores</h1>
+        <span class="badge bg-primary-subtle text-primary border border-primary-subtle">HU-10</span>
+    </div>
+</div>
+
+<!-- Hero / Banner de Bienvenida -->
+<div class="p-4 p-lg-5 mb-4 rounded-4 text-white shadow-sm" style="background: linear-gradient(135deg, #1e1b4b 0%, #312e81 50%, #4338ca 100%);">
+    <span class="badge bg-white bg-opacity-20 text-white border border-white border-opacity-25 px-3 py-1 mb-3">
+        <i class="bi bi-stars me-1"></i> Panel de Administración SCRUM
+    </span>
+    <h1 class="display-6 fw-bold mb-2">Bienvenido a SCRUM Manager</h1>
+    <p class="lead text-light text-opacity-75 mb-0" style="font-size: 1.05rem;">
+        Elige con qué proyecto vas a trabajar. Backlog, Sprints, Planificación y Tareas usarán ese proyecto activo.
+    </p>
+</div>
+
+@await Html.PartialAsync("_SeleccionProyectoActivo", Model)
+
+@if (Model.Alertas is not null)
+{
+    @await Html.PartialAsync("_Alertas", Model.Alertas, new ViewDataDictionary(ViewData)
+    {
+        ["IdProyecto"] = Model.IdProyectoActivo,
+        ["PuedeEditar"] = true,
+        ["EsVistaCliente"] = false
+    })
+}
+
+@if (Model.Proyeccion is not null)
+{
+    var p = Model.Proyeccion;
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-0 pt-3 pb-0">
+            <h2 class="h5 mb-0"><i class="bi bi-graph-up-arrow me-2"></i>Proyección de entrega &mdash; @Model.ProyectoActivo?.Codigo</h2>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-6 col-md-3">
+                    <div class="fs-4 fw-bold text-dark">@p.PuntosPendientes</div>
+                    <div class="small text-muted">Puntos pendientes</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="fs-4 fw-bold text-dark">@p.CapacidadPorSprint</div>
+                    <div class="small text-muted">Capacidad / Sprint</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    @if (p.PuntosPendientes <= 0)
+                    {
+                        <div class="fs-4 fw-bold text-success"><i class="bi bi-check-circle"></i></div>
+                        <div class="small text-muted">Sin pendientes</div>
+                    }
+                    else if (!p.TieneCapacidad)
+                    {
+                        <div class="fs-4 fw-bold text-danger">&mdash;</div>
+                        <div class="small text-muted">Sin capacidad definida</div>
+                    }
+                    else
+                    {
+                        <div class="fs-4 fw-bold text-dark">@p.SprintsNecesarios</div>
+                        <div class="small text-muted">Sprints necesarios</div>
+                    }
+                </div>
+                <div class="col-6 col-md-3">
+                    @if (p.FechaEstimadaEntrega.HasValue)
+                    {
+                        <div class="fs-6 fw-bold text-primary">@p.FechaEstimadaEntrega.Value.ToString("dd/MM/yyyy")</div>
+                        <div class="small text-muted">Entrega estimada</div>
+                    }
+                    else
+                    {
+                        <div class="fs-6 fw-bold text-muted">&mdash;</div>
+                        <div class="small text-muted">Entrega estimada</div>
+                    }
+                </div>
+            </div>
+            @if (p.HistoriasSinEstimar > 0)
+            {
+                <p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>@p.HistoriasSinEstimar historia(s) sin estimar no se incluyen en esta proyección.</p>
+            }
+            @if (p.PuntosPendientes > 0 && !p.TieneCapacidad)
+            {
+                <p class="small text-danger mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Asigna la capacidad de los desarrolladores en Proyectos &rarr; Detalle &rarr; Capacidad y entrega.</p>
+            }
+
+            @if (p.PuntosEstimadosTotal > 0)
+            {
+                <hr class="my-3" />
+                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                    <span class="small fw-semibold text-dark">Avance del proyecto</span>
+                    <span class="small text-muted">@p.PuntosCompletados de @p.PuntosEstimadosTotal pts (@p.PorcentajeCompletado%)</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div class="progress-bar bg-success" role="progressbar" style="width: @p.PorcentajeCompletado%;"
+                         aria-valuenow="@p.PorcentajeCompletado" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<p class="text-muted small">Los indicadores y accesos del equipo se irán conectando aquí a medida que cada módulo quede disponible.</p>

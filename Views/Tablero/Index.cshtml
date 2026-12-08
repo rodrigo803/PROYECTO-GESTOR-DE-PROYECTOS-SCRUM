@@ -1,0 +1,102 @@
+@using System.Text.Json
+@model Gestor_proyectos_scrum.Models.KanbanVista
+@{
+    ViewData["Title"] = "Tablero Kanban";
+    if (!Model.PuedeAsignar) Layout = "_LayoutCliente";
+    string[] estados = { "Pendiente", "En progreso", "En revisión", "Finalizado" };
+    string[] tonos = { "warning", "info", "purple", "success" };
+}
+<div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+    <div>
+        <nav class="small mb-1"><a href="@Url.Content(Model.PuedeAsignar ? "~/Home/Index" : "~/Home/InicioCliente")">Inicio</a> / <span class="text-primary">Tablero Kanban</span></nav>
+        <h1 class="page-title mb-0">Supervisión del Tablero Kanban <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6">HU-08</span></h1>
+        <p class="page-subtitle">Tareas planificadas de las historias del proyecto seleccionado.</p>
+    </div>
+    <span class="badge rounded-pill bg-primary text-white py-2 px-3">@(Model.PuedeAsignar ? "Administrativa" : "Cliente")</span>
+</div>
+<div class="alert alert-primary small"><i class="bi bi-info-circle-fill me-2"></i><b>Tablero interactivo.</b> Arrastra las tarjetas entre estados o ábrelas para ver la historia, su checklist y asignar responsables. Los cambios se guardan en MySQL.</div>
+<div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+    <label class="visually-hidden" for="kanbanResponsableFiltro">Filtrar responsable</label>
+    <select class="form-select form-select-sm" id="kanbanResponsableFiltro" style="max-width:220px">
+        <option value="">Responsable: Todos</option>
+        @foreach (var r in Model.Responsables) { <option value="@r.IdUsuario">@r.Nombre</option> }
+    </select>
+    <span class="badge bg-secondary-subtle text-secondary">Proyecto activo: @Model.ProyectoId</span>
+</div>
+<div class="kanban-grid-js" id="kanbanBoard">
+@for (var i=0; i < estados.Length; i++)
+{
+    var estado = estados[i];
+    var tareas = Model.Tareas.Where(t => t.Estado == estado).ToList();
+    <section class="kanban-col-js" data-estado="@estado" aria-label="@estado">
+        <div class="d-flex justify-content-between align-items-center mb-2">
+            <span class="kanban-chip kanban-chip-@tonos[i]"><span class="kanban-dot"></span>@estado</span>
+            <span class="badge bg-white text-secondary border" id="conteo-@i">@tareas.Count</span>
+        </div>
+        <div class="kanban-tarjetas-js" data-col="@estado">
+            @foreach (var t in tareas)
+            {
+                bool puedeMover = !t.EsHistoriaSinTareas && (Model.PuedeAsignar || t.IdResponsable == Model.IdUsuarioActual);
+                <article class="kanban-tarea-js" draggable="@puedeMover.ToString().ToLowerInvariant()" data-id="@t.IdTarea" data-estado="@t.Estado" data-responsable="@t.IdResponsable" data-puede-mover="@puedeMover.ToString().ToLowerInvariant()" tabindex="0" role="button" aria-label="Abrir historia @t.CodigoHistoria tarea @t.Titulo">
+                    <span class="badge @(t.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : t.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary") mb-2">@t.Prioridad</span>
+                    <h3 class="kanban-titulo-js">@t.Titulo</h3>
+                    <p class="text-muted small mb-2">Historia @t.CodigoHistoria · @t.Quiero</p>
+                    <div class="border-top pt-2 d-flex align-items-center justify-content-between gap-2">
+                        <span class="small text-muted">@(t.EsHistoriaSinTareas ? "Sin tareas" : $"{t.PuntosEstimados} pts") · <strong>@t.TareasFinalizadas/@t.TotalTareas</strong></span>
+                        <span class="small fw-semibold text-primary">@t.PuntosRestantes pts pendientes</span>
+                    </div>
+                    <small class="d-block text-muted mt-1">@(t.ResponsableNombre ?? "Sin asignar")</small>
+                </article>
+            }
+        </div>
+    </section>
+}
+</div>
+<div class="row g-3 mt-2">
+    <div class="col-lg-6"><div class="card-custom p-3 h-100"><strong class="small">Resumen por estado</strong><p class="small text-muted mb-2">Cifras calculadas a partir de las tareas guardadas</p><div id="resumenKanban" class="d-flex flex-wrap gap-2"></div></div></div>
+    <div class="col-lg-6"><div class="card-custom p-3 h-100"><strong class="small">Acciones administrativas</strong><p class="small text-muted mb-2">Abre una tarjeta para ver la historia, mover la tarea o asignar a un integrante.</p><a class="btn btn-outline-primary btn-sm" asp-controller="Backlog" asp-action="@(Model.PuedeAsignar ? "Index" : "Cliente")">Ver Product Backlog</a></div></div>
+</div>
+@if (!Model.Tareas.Any())
+{
+    <div class="alert alert-light border mt-3">Aún no hay tareas planificadas en este proyecto. Agrégalas desde <strong>Product Backlog → Nueva historia / Editar</strong>.</div>
+}
+<form id="tokenKanban" class="d-none">@Html.AntiForgeryToken()</form>
+<div class="modal fade" id="detalleKanban" tabindex="-1" aria-labelledby="tituloDetalleKanban" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+        <div class="modal-header"><h5 class="modal-title" id="tituloDetalleKanban">Detalle de historia</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+        <div class="modal-body">
+            <p class="mb-1 fw-semibold" id="textoHistoriaKanban"></p>
+            <div class="text-muted small mb-3" id="metaHistoriaKanban"></div>
+            <strong class="small">Criterios de aceptación</strong><pre class="bg-light p-2 border rounded text-wrap small" id="criteriosKanban"></pre>
+            <hr />
+            <strong>Tareas de esta historia</strong><p class="small text-muted mb-2" id="resumenHistoriaKanban"></p>
+            <div id="checklistKanban" class="d-grid gap-2"></div>
+            <hr />
+            <strong class="d-block mb-2">Tarea seleccionada</strong>
+            <div id="nombreTareaKanban" class="mb-2 fw-semibold"></div>
+            <div class="row g-3">
+                <div class="col-sm-6"><label class="form-label" for="cambiarEstadoKanban">Estado de tarea</label><select class="form-select" id="cambiarEstadoKanban">
+                    @foreach (var estado in estados) { <option value="@estado">@estado</option> }
+                </select></div>
+                <div class="col-sm-6"><label class="form-label" for="asignarKanban">Responsable</label><select class="form-select" id="asignarKanban" disabled="@(!Model.PuedeAsignar)">
+                    <option value="">Sin asignar</option>
+                    @foreach (var r in Model.Responsables) { <option value="@r.IdUsuario">@r.Nombre</option> }
+                </select></div>
+            </div>
+            <div class="small text-danger mt-2" id="errorKanban" role="alert"></div>
+        </div>
+        <div class="modal-footer"><button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cerrar</button><button type="button" class="btn btn-primary" id="guardarKanban">Guardar cambios</button></div>
+    </div></div>
+</div>
+@section Scripts {
+    <script>
+        window.kanbanDatos = @Html.Raw(JsonSerializer.Serialize(Model.Tareas));
+        window.kanbanPuedeAsignar = @Json.Serialize(Model.PuedeAsignar);
+        window.kanbanUsuarioActual = @Model.IdUsuarioActual;
+        window.kanbanRutas = {
+            estado: '@Url.Action("CambiarEstado", "Tablero")',
+            asignar: '@Url.Action("Asignar", "Tablero")'
+        };
+    </script>
+    <script src="~/js/kanban-jesus.js" asp-append-version="true"></script>
+}
