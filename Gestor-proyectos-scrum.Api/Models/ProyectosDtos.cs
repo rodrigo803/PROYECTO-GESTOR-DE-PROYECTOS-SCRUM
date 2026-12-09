@@ -46,7 +46,7 @@ public class ProyectoMiembroDto
     public string RolProyecto { get; set; } = string.Empty;
     public DateTime FechaIngreso { get; set; }
 
-    /// <summary>v3/fase 3: capacidad habitual por Sprint; solo tiene sentido para Developer.</summary>
+    /// <summary>v3/fase 3: capacidad habitual por Sprint; solo tiene sentido para Desarrollador.</summary>
     public int CapacidadPuntosSprint { get; set; }
 }
 

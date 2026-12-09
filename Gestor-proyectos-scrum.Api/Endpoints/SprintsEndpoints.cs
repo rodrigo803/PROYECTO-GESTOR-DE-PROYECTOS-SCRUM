@@ -227,7 +227,7 @@ public static class SprintsEndpoints
 
         // POST /api/sprints (Requiere rol: Scrum Master)
         // Fase 3: la capacidad del Sprint ya no la escribe el usuario; se calcula aquí mismo
-        // como la suma de CapacidadPuntosSprint de los Developer del proyecto (nunca se confía
+        // como la suma de CapacidadPuntosSprint de los Desarrolladores del proyecto (nunca se confía
         // en un CapacidadPuntos que venga del cliente).
         group.MapPost("/", async (
             CrearSprintRequest req,

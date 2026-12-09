@@ -15,7 +15,7 @@ public static class ProyectosEndpoints
     /// <summary>Fase 3: a diferencia del resto de la gestión del proyecto (solo PO), la capacidad
     /// de Sprint y la proyección de entrega también las puede editar/ver el Scrum Master.</summary>
     private static readonly string[] RolesCapacidad = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
-    private static readonly string[] RolesProyectoValidos = { "Product Owner", "Scrum Master", "Developer", "Stakeholder" };
+    private static readonly string[] RolesProyectoValidos = { "Product Owner", "Scrum Master", "Desarrollador", "Stakeholder" };
     private static readonly string[] MotivosCierreValidos =
     {
         "Proyecto completado",
@@ -32,7 +32,7 @@ public static class ProyectosEndpoints
         ORDER BY CASE pm.RolProyecto
                      WHEN 'Product Owner' THEN 1
                      WHEN 'Scrum Master' THEN 2
-                     WHEN 'Developer' THEN 3
+                     WHEN 'Desarrollador' THEN 3
                      ELSE 4
                  END, u.Nombre;";
 
@@ -166,7 +166,7 @@ public static class ProyectosEndpoints
                 proyecto.Estado,
                 IdProductOwner = miembros.Where(m => m.RolProyecto == "Product Owner").Select(m => (int?)m.IdUsuario).FirstOrDefault(),
                 IdScrumMaster = miembros.Where(m => m.RolProyecto == "Scrum Master").Select(m => (int?)m.IdUsuario).FirstOrDefault(),
-                IdsDevelopers = miembros.Where(m => m.RolProyecto == "Developer").Select(m => m.IdUsuario).ToList()
+                IdsDevelopers = miembros.Where(m => m.RolProyecto == "Desarrollador").Select(m => m.IdUsuario).ToList()
             });
         })
         .RequireRoles(RolesLectura);
@@ -777,7 +777,7 @@ public static class ProyectosEndpoints
             }
 
             var idsDevelopers = (await conexion.QueryAsync<int>(
-                "SELECT IdUsuario FROM ProyectoMiembros WHERE IdProyecto = @IdProyecto AND RolProyecto = 'Developer';",
+                "SELECT IdUsuario FROM ProyectoMiembros WHERE IdProyecto = @IdProyecto AND RolProyecto = 'Desarrollador';",
                 new { IdProyecto = id }, transaccion)).ToHashSet();
 
             await conexion.ExecuteAsync(
@@ -789,7 +789,7 @@ public static class ProyectosEndpoints
             {
                 if (!idsDevelopers.Contains(item.IdUsuario))
                 {
-                    continue; // ignora capacidades de usuarios que no son Developer del proyecto
+                    continue; // ignora capacidades de usuarios que no son Desarrollador del proyecto
                 }
 
                 await conexion.ExecuteAsync(
@@ -1067,7 +1067,7 @@ public static class ProyectosEndpoints
 
         foreach (var idDeveloper in req.IdsDevelopers.Distinct())
         {
-            deseados[idDeveloper] = "Developer";
+            deseados[idDeveloper] = "Desarrollador";
         }
 
         return deseados;

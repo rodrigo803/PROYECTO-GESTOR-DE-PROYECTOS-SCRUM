@@ -122,13 +122,14 @@ public static class ReunionesEndpoints
                     SELECT h.IdHistoria, h.Codigo, h.Quiero, ap.Resultado, ap.Comentario, ap.Fecha
                     FROM SprintHistorias sh
                     INNER JOIN HistoriasUsuario h ON h.IdHistoria = sh.IdHistoria
-                    LEFT JOIN Aprobaciones ap ON ap.IdHistoria = h.IdHistoria AND ap.IdCriterio IS NULL AND ap.IdTarea IS NULL
+                    LEFT JOIN Aprobaciones ap ON ap.IdHistoria = h.IdHistoria AND ap.IdReunion = @Id
+                        AND ap.IdCriterio IS NULL AND ap.IdTarea IS NULL
                         AND ap.Fecha = (
                             SELECT MAX(ap2.Fecha) FROM Aprobaciones ap2
-                            WHERE ap2.IdHistoria = h.IdHistoria AND ap2.IdCriterio IS NULL AND ap2.IdTarea IS NULL)
+                            WHERE ap2.IdHistoria = h.IdHistoria AND ap2.IdReunion = @Id AND ap2.IdCriterio IS NULL AND ap2.IdTarea IS NULL)
                     WHERE sh.IdSprint = @IdSprint
                     ORDER BY h.OrdenPrioridad;",
-                    new { reunion.IdSprint })).ToList();
+                    new { reunion.IdSprint, Id = id })).ToList();
             }
 
             detalle.Acuerdos = (await conexion.QueryAsync<AcuerdoReunionDto>(@"
@@ -530,15 +531,26 @@ public static class ReunionesEndpoints
 
             var comentario = string.IsNullOrWhiteSpace(req.Comentario) ? null : req.Comentario.Trim();
 
-            await conexion.ExecuteAsync(@"
-                INSERT INTO Aprobaciones (IdHistoria, IdCriterio, IdTarea, IdAprobador, IdReunion, Resultado, Comentario, Fecha)
-                VALUES (@IdHistoria, NULL, NULL, @IdAprobador, @IdReunion, @Resultado, @Comentario, NOW());",
-                new { IdHistoria = idHistoria, IdAprobador = idActor, IdReunion = id, req.Resultado, Comentario = comentario });
+            // Entrega final: aceptar/rechazar en la Revisión usa exactamente la misma lógica que la
+            // Planificación (HU-06) -- no deja aceptar con tareas sin Finalizar, y actualiza
+            // SprintHistorias/HistoriasUsuario/Aprobaciones/Auditoría igual -- en vez de un insert propio.
+            try
+            {
+                if (req.Resultado == "Aprobado")
+                {
+                    await PlanificacionEndpoints.AceptarHistoriaAsync(conexion, reunion.IdSprint.Value, idHistoria, idActor, auditoria, comentario, id);
+                }
+                else
+                {
+                    await PlanificacionEndpoints.RechazarHistoriaAsync(conexion, reunion.IdSprint.Value, idHistoria, comentario!, idActor, auditoria, id);
+                }
+            }
+            catch (InvalidOperationException ex)
+            {
+                return Results.BadRequest(new ApiErrorResponse(ex.Message));
+            }
 
-            await auditoria.RegistrarAsync(conexion, idActor, req.Resultado, "HistoriasUsuario", idHistoria,
-                $"Historia #{idHistoria}: {req.Resultado.ToLowerInvariant()} en la Revisión de la reunión #{id}.");
-
-            var mensajeResultado = req.Resultado == "Aprobado" ? "aprobada" : "rechazada";
+            var mensajeResultado = req.Resultado == "Aprobado" ? "aceptada" : "rechazada";
             return Results.Ok(new ApiMessageResponse($"Historia {mensajeResultado} correctamente.", idHistoria));
         })
         .RequireRoles(RolesAprobarCriterios);

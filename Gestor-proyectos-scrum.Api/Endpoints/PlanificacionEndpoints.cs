@@ -380,7 +380,7 @@ public static class PlanificacionEndpoints
         // ---------- Mutaciones: aprobar (Product Owner) ----------
 
         group.MapPost("/sprints/{idSprint:int}/historias/{idHistoria:int}/aceptar", async (
-            int idSprint, int idHistoria, HttpContext httpContext, ConexionDbApi db, AuditoriaService auditoria) =>
+            int idSprint, int idHistoria, AceptarHistoriaRequest? req, HttpContext httpContext, ConexionDbApi db, AuditoriaService auditoria) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
             var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
@@ -394,7 +394,8 @@ public static class PlanificacionEndpoints
 
             try
             {
-                await AceptarHistoriaAsync(conexion, idSprint, idHistoria, idActor, auditoria);
+                var comentario = string.IsNullOrWhiteSpace(req?.Comentario) ? null : req.Comentario.Trim();
+                await AceptarHistoriaAsync(conexion, idSprint, idHistoria, idActor, auditoria, comentario);
                 return Results.Ok(new ApiMessageResponse("La historia se aceptó en la revisión del Sprint.", idSprint));
             }
             catch (InvalidOperationException ex)
@@ -664,7 +665,10 @@ public static class PlanificacionEndpoints
 
     /// <summary>Aprueba (Sprint Review) una historia comprometida en un Sprint Activo: debe tener al
     /// menos un criterio y, si tiene tareas, todas deben estar Finalizadas.</summary>
-    private static async Task AceptarHistoriaAsync(MySqlConnection conexion, int idSprint, int idHistoria, int idUsuarioActual, AuditoriaService auditoria)
+    /// <summary>Entrega final: también la reutiliza ReunionesEndpoints para aceptar una historia
+    /// desde la Revisión del Sprint, con la misma validación de tareas e idéntica actualización de
+    /// SprintHistorias/HistoriasUsuario/Aprobaciones/Auditoría (ambas se llaman desde ese contexto).</summary>
+    internal static async Task AceptarHistoriaAsync(MySqlConnection conexion, int idSprint, int idHistoria, int idUsuarioActual, AuditoriaService auditoria, string? comentario = null, int? idReunion = null)
     {
         using var transaccion = await conexion.BeginTransactionAsync();
 
@@ -699,8 +703,8 @@ public static class PlanificacionEndpoints
                 new { IdHistoria = idHistoria }, transaccion);
 
             await conexion.ExecuteAsync(
-                "insert into Aprobaciones (IdHistoria, IdAprobador, Resultado) values (@IdHistoria, @IdAprobador, 'Aprobado');",
-                new { IdHistoria = idHistoria, IdAprobador = idUsuarioActual }, transaccion);
+                "insert into Aprobaciones (IdHistoria, IdAprobador, IdReunion, Resultado, Comentario) values (@IdHistoria, @IdAprobador, @IdReunion, 'Aprobado', @Comentario);",
+                new { IdHistoria = idHistoria, IdAprobador = idUsuarioActual, IdReunion = idReunion, Comentario = comentario }, transaccion);
 
             await auditoria.RegistrarAsync(conexion, idUsuarioActual, "Aceptar historia", "Sprints", idSprint,
                 $"Aceptó la historia {sprintHistoria.Codigo} en la revisión del Sprint.", transaccion);
@@ -715,8 +719,9 @@ public static class PlanificacionEndpoints
     }
 
     /// <summary>Rechaza (Sprint Review) una historia comprometida en un Sprint Activo. La historia
-    /// sigue comprometida; solo queda registrado el rechazo con su comentario.</summary>
-    private static async Task RechazarHistoriaAsync(MySqlConnection conexion, int idSprint, int idHistoria, string comentario, int idUsuarioActual, AuditoriaService auditoria)
+    /// sigue comprometida; solo queda registrado el rechazo con su comentario. Entrega final: también
+    /// la reutiliza ReunionesEndpoints desde la Revisión del Sprint.</summary>
+    internal static async Task RechazarHistoriaAsync(MySqlConnection conexion, int idSprint, int idHistoria, string comentario, int idUsuarioActual, AuditoriaService auditoria, int? idReunion = null)
     {
         using var transaccion = await conexion.BeginTransactionAsync();
 
@@ -725,8 +730,8 @@ public static class PlanificacionEndpoints
             var sprintHistoria = await BloquearSprintHistoriaComprometidaAsync(conexion, transaccion, idSprint, idHistoria, "Activo");
 
             await conexion.ExecuteAsync(
-                "insert into Aprobaciones (IdHistoria, IdAprobador, Resultado, Comentario) values (@IdHistoria, @IdAprobador, 'Rechazado', @Comentario);",
-                new { IdHistoria = idHistoria, IdAprobador = idUsuarioActual, Comentario = comentario }, transaccion);
+                "insert into Aprobaciones (IdHistoria, IdAprobador, IdReunion, Resultado, Comentario) values (@IdHistoria, @IdAprobador, @IdReunion, 'Rechazado', @Comentario);",
+                new { IdHistoria = idHistoria, IdAprobador = idUsuarioActual, IdReunion = idReunion, Comentario = comentario }, transaccion);
 
             await auditoria.RegistrarAsync(conexion, idUsuarioActual, "Rechazar historia", "Sprints", idSprint,
                 $"Rechazó la historia {sprintHistoria.Codigo} en la revisión del Sprint. Comentario: {comentario}", transaccion);

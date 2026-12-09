@@ -87,6 +87,11 @@ public class RechazarHistoriaRequest
     public string Comentario { get; set; } = string.Empty;
 }
 
+public class AceptarHistoriaRequest
+{
+    public string? Comentario { get; set; }
+}
+
 public class ReplanificarRequest
 {
     public int IdSprintDestino { get; set; }

@@ -6,7 +6,7 @@ namespace Gestor_proyectos_scrum.Api.Services;
 
 /// <summary>
 /// Fase 3: capacidad automática de Sprint de un proyecto, calculada como la suma de
-/// CapacidadPuntosSprint de sus miembros Developer. La usan SprintsEndpoints (al crear
+/// CapacidadPuntosSprint de sus miembros Desarrollador. La usan SprintsEndpoints (al crear
 /// un Sprint) y ProyectosEndpoints (proyección de entrega y pantalla de capacidad).
 /// </summary>
 public static class CapacidadHelper
@@ -22,7 +22,7 @@ public static class CapacidadHelper
             SELECT pm.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS NombreCompleto, pm.CapacidadPuntosSprint
             FROM ProyectoMiembros pm
             JOIN Usuarios u ON u.IdUsuario = pm.IdUsuario
-            WHERE pm.IdProyecto = @IdProyecto AND pm.RolProyecto = 'Developer'
+            WHERE pm.IdProyecto = @IdProyecto AND pm.RolProyecto = 'Desarrollador'
             ORDER BY u.Nombre, u.Apellidos;",
             new { IdProyecto = idProyecto }, transaccion)).ToList();
 
