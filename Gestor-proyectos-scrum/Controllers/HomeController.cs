@@ -31,7 +31,7 @@ namespace Gestor_proyectos_scrum.Controllers
         // Entrega final: Desarrollador no gestiona el Dashboard administrativo, pero "/" cae aquí
         // por ser la ruta por defecto; en vez de Acceso denegado, se manda a su propio inicio.
         [Authorize(Roles = Permisos.DashboardAcceso + "," + Permisos.Desarrollador)]
-        public async Task<IActionResult> Index()
+        public async Task<IActionResult> Index(int? idSprint = null)
         {
             if (User.IsInRole(Permisos.Desarrollador))
             {
@@ -39,13 +39,28 @@ namespace Gestor_proyectos_scrum.Controllers
             }
 
             var modelo = await ConstruirSeleccionProyectoActivoAsync();
+            modelo.IdSprintSeleccionado = idSprint;
 
-            // Fase 3: proyección de entrega del proyecto activo, solo para PO/SM (DashboardAcceso).
+            // Fase 3, Fase 8, HU-09 y HU-10: proyección, alertas, impedimentos asignados e indicadores del Dashboard.
             if (modelo.IdProyectoActivo.HasValue)
             {
-                modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(modelo.IdProyectoActivo.Value)).Datos;
-                modelo.Alertas = (await _apiClient.ObtenerAlertasAsync(modelo.IdProyectoActivo.Value)).Datos;
-                modelo.ImpedimentosAsignados = (await _apiClient.ObtenerImpedimentosAsignadosAsync(modelo.IdProyectoActivo.Value)).Datos ?? new List<ImpedimentoItem>();
+                var idProyecto = modelo.IdProyectoActivo.Value;
+                var tareaProyeccion = _apiClient.ObtenerProyeccionProyectoAsync(idProyecto);
+                var tareaAlertas = _apiClient.ObtenerAlertasAsync(idProyecto);
+                var tareaImpedimentos = _apiClient.ObtenerImpedimentosAsignadosAsync(idProyecto);
+                var tareaDashboard = _apiClient.ObtenerDashboardProyectoAsync(idProyecto, idSprint);
+
+                await Task.WhenAll(tareaProyeccion, tareaAlertas, tareaImpedimentos, tareaDashboard);
+
+                modelo.Proyeccion = (await tareaProyeccion).Datos;
+                modelo.Alertas = (await tareaAlertas).Datos;
+                modelo.ImpedimentosAsignados = (await tareaImpedimentos).Datos ?? new List<ImpedimentoItem>();
+                modelo.Dashboard = (await tareaDashboard).Datos;
+
+                if (modelo.Dashboard?.SprintActual is not null)
+                {
+                    modelo.IdSprintSeleccionado = modelo.Dashboard.SprintActual.IdSprint;
+                }
             }
 
             return View(modelo);

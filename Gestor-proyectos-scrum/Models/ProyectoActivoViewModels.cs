@@ -17,6 +17,12 @@ public class SeleccionProyectoActivoViewModel
     /// actual es el responsable de atención, sea cual sea su rol.</summary>
     public List<ImpedimentoItem> ImpedimentosAsignados { get; set; } = new();
 
+    /// <summary>HU-10: resumen consolidado de indicadores, series de gráficos y tablas del Dashboard.</summary>
+    public DashboardResumenViewModel? Dashboard { get; set; }
+
+    /// <summary>HU-10: Sprint elegido opcionalmente en el selector del Dashboard.</summary>
+    public int? IdSprintSeleccionado { get; set; }
+
     public ProyectoClienteItem? ProyectoActivo =>
         IdProyectoActivo.HasValue ? Proyectos.FirstOrDefault(p => p.IdProyecto == IdProyectoActivo.Value) : null;
 }
