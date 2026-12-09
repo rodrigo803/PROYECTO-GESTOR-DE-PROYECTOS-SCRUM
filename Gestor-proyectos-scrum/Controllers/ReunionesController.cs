@@ -75,6 +75,9 @@ public class ReunionesController : Controller
             Reunion = detalleRes.Datos.Reunion,
             Participantes = detalleRes.Datos.Participantes,
             ImpedimentosLlevarAReunion = detalleRes.Datos.ImpedimentosLlevarAReunion,
+            EvidenciaDiaria = detalleRes.Datos.EvidenciaDiaria,
+            HistoriasRevision = detalleRes.Datos.HistoriasRevision,
+            Acuerdos = detalleRes.Datos.Acuerdos,
             PerfilActual = await perfilTask
         };
 
@@ -82,12 +85,25 @@ public class ReunionesController : Controller
         {
             var criteriosRes = await _apiClient.ObtenerCriteriosPendientesAsync(id);
             vm.CriteriosPendientes = criteriosRes.Datos ?? new List<CriterioPendienteItem>();
+
+            var elegiblesRes = await _apiClient.ObtenerHistoriasElegiblesPokerAsync(vm.Reunion.IdProyecto);
+            vm.HistoriasSinEstimar = (elegiblesRes.Datos ?? new List<HistoriaElegiblePokerItem>())
+                .Where(h => h.EstimacionActual is null)
+                .ToList();
         }
 
         if (vm.Reunion.Tipo is "Refinamiento" or "Planificación")
         {
             var pokerRes = await _apiClient.ObtenerSesionesPokerAsync(vm.Reunion.IdProyecto, idReunion: id);
             vm.SesionesPoker = pokerRes.Datos ?? new List<SesionPokerItem>();
+        }
+
+        if (vm.Reunion.Tipo == "Diaria" && vm.Reunion.Estado != "Cancelada" && vm.PerfilActual.EsDesarrollador)
+        {
+            var misTareasRes = await _apiClient.ObtenerTareasAsync(idProyecto: vm.Reunion.IdProyecto, idResponsable: vm.PerfilActual.IdUsuario);
+            vm.MisTareas = (misTareasRes.Datos ?? new List<TareaItemViewModel>())
+                .Where(t => t.Estado != "Finalizado")
+                .ToList();
         }
 
         return View(vm);
@@ -135,7 +151,9 @@ public class ReunionesController : Controller
             HoraInicio = horaInicio,
             HoraFin = horaFin,
             vm.Notas,
-            vm.ParticipantesIds
+            vm.ParticipantesIds,
+            vm.FechaFin,
+            vm.DiasSemana
         });
 
         if (!resultado.Exito)
@@ -248,6 +266,123 @@ public class ReunionesController : Controller
             : resultado.Error ?? "No fue posible marcar la reunión como Realizada.";
 
         return RedirectToAction(nameof(Details), new { id = modelo.IdReunion });
+    }
+
+    // Entrega final: Daily Scrum. El Desarrollador registra qué hizo ayer, qué hará hoy y qué lo
+    // bloquea; si marca "crear impedimento" se reporta primero con la tarea elegida y queda
+    // vinculado a la evidencia.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> RegistrarEvidenciaDiaria(RegistrarEvidenciaDiariaViewModel vm)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Debe indicar qué hizo ayer y qué hará hoy.";
+            return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+        }
+
+        int? idImpedimento = null;
+        if (vm.CrearImpedimento)
+        {
+            if (string.IsNullOrWhiteSpace(vm.Bloqueo) || vm.IdTareaImpedimento is null)
+            {
+                TempData["Error"] = "Para crear un impedimento debe describir el bloqueo y seleccionar la tarea.";
+                return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+            }
+
+            var idProyecto = _proyectoActivo.IdProyecto;
+            var creado = await _apiClient.CrearImpedimentoAsync(new
+            {
+                IdProyecto = idProyecto,
+                IdHistoria = (int?)null,
+                IdTarea = vm.IdTareaImpedimento,
+                Titulo = vm.Bloqueo!.Length > 150 ? vm.Bloqueo[..150] : vm.Bloqueo,
+                Descripcion = vm.Bloqueo,
+                Severidad = string.IsNullOrWhiteSpace(vm.SeveridadImpedimento) ? "Media" : vm.SeveridadImpedimento
+            });
+
+            if (!creado.Exito)
+            {
+                TempData["Error"] = creado.Error ?? "No fue posible crear el impedimento del bloqueo.";
+                return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+            }
+
+            idImpedimento = creado.Datos?.Id;
+        }
+
+        var resultado = await _apiClient.RegistrarEvidenciaDiariaAsync(vm.IdReunion, new
+        {
+            vm.QueHizoAyer,
+            vm.QueHaraHoy,
+            vm.Bloqueo,
+            IdImpedimento = idImpedimento
+        });
+
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Evidencia registrada."
+            : resultado.Error ?? "No fue posible registrar la evidencia.";
+
+        return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+    }
+
+    // Entrega final: Sprint Review. El PO registra retroalimentación por historia del Sprint.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.CriteriosAprobar)]
+    public async Task<IActionResult> RetroalimentarHistoria(RetroalimentarHistoriaViewModel vm)
+    {
+        if (vm.Resultado == "Rechazado" && string.IsNullOrWhiteSpace(vm.Comentario))
+        {
+            TempData["Error"] = "Rechazar una historia exige indicar un comentario de retroalimentación.";
+            return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+        }
+
+        var resultado = await _apiClient.RetroalimentarHistoriaAsync(vm.IdReunion, vm.IdHistoria, vm.Resultado, vm.Comentario);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Retroalimentación registrada."
+            : resultado.Error ?? "No fue posible registrar la retroalimentación.";
+
+        return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+    }
+
+    // Entrega final: acuerdos de la reunión.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ReunionesGestionar)]
+    public async Task<IActionResult> CrearAcuerdo(CrearAcuerdoViewModel vm)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Verifique los datos del acuerdo.";
+            return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+        }
+
+        var resultado = await _apiClient.CrearAcuerdoAsync(vm.IdReunion, new
+        {
+            vm.Descripcion,
+            vm.IdResponsable,
+            vm.FechaLimite
+        });
+
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Acuerdo registrado."
+            : resultado.Error ?? "No fue posible registrar el acuerdo.";
+
+        return RedirectToAction(nameof(Details), new { id = vm.IdReunion });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ReunionesGestionar)]
+    public async Task<IActionResult> CumplirAcuerdo(int idReunion, int idAcuerdo)
+    {
+        var resultado = await _apiClient.CumplirAcuerdoAsync(idReunion, idAcuerdo);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Acuerdo marcado como cumplido."
+            : resultado.Error ?? "No fue posible marcar el acuerdo como cumplido.";
+
+        return RedirectToAction(nameof(Details), new { id = idReunion });
     }
 
     [HttpPost]

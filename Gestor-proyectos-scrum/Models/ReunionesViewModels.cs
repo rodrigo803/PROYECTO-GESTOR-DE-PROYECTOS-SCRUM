@@ -41,11 +41,47 @@ public class ImpedimentoResumenItem
     public string Estado { get; set; } = string.Empty;
 }
 
+public class EvidenciaDiariaItem
+{
+    public int IdEvidencia { get; set; }
+    public int IdUsuario { get; set; }
+    public string NombreCompleto { get; set; } = string.Empty;
+    public string QueHizoAyer { get; set; } = string.Empty;
+    public string QueHaraHoy { get; set; } = string.Empty;
+    public string? Bloqueo { get; set; }
+    public int? IdImpedimento { get; set; }
+    public DateTime Fecha { get; set; }
+}
+
+public class HistoriaRevisionItem
+{
+    public int IdHistoria { get; set; }
+    public string Codigo { get; set; } = string.Empty;
+    public string Quiero { get; set; } = string.Empty;
+    public string? Resultado { get; set; }
+    public string? Comentario { get; set; }
+    public DateTime? Fecha { get; set; }
+}
+
+public class AcuerdoReunionItem
+{
+    public int IdAcuerdo { get; set; }
+    public string Descripcion { get; set; } = string.Empty;
+    public int IdResponsable { get; set; }
+    public string ResponsableNombre { get; set; } = string.Empty;
+    public DateTime FechaLimite { get; set; }
+    public bool Cumplido { get; set; }
+    public DateTime? FechaCumplimiento { get; set; }
+}
+
 public class ReunionDetalleApiDto
 {
     public ReunionItem Reunion { get; set; } = new();
     public List<ParticipanteReunionItem> Participantes { get; set; } = new();
     public List<ImpedimentoResumenItem> ImpedimentosLlevarAReunion { get; set; } = new();
+    public List<EvidenciaDiariaItem> EvidenciaDiaria { get; set; } = new();
+    public List<HistoriaRevisionItem> HistoriasRevision { get; set; } = new();
+    public List<AcuerdoReunionItem> Acuerdos { get; set; } = new();
 }
 
 public class ReunionesIndexViewModel
@@ -74,6 +110,22 @@ public class ReunionDetailsViewModel
 
     /// <summary>Entrega final: sesiones de Planning Poker vinculadas a esta reunión.</summary>
     public List<SesionPokerItem> SesionesPoker { get; set; } = new();
+
+    /// <summary>Entrega final: evidencia resumida del Daily Scrum (solo reuniones Diaria).</summary>
+    public List<EvidenciaDiariaItem> EvidenciaDiaria { get; set; } = new();
+
+    /// <summary>Entrega final: retroalimentación por historia del Sprint (solo reuniones Revisión).</summary>
+    public List<HistoriaRevisionItem> HistoriasRevision { get; set; } = new();
+
+    /// <summary>Entrega final: historias sin estimar, para abrir Planning Poker (solo Refinamiento).</summary>
+    public List<HistoriaElegiblePokerItem> HistoriasSinEstimar { get; set; } = new();
+
+    /// <summary>Entrega final: acuerdos de la reunión.</summary>
+    public List<AcuerdoReunionItem> Acuerdos { get; set; } = new();
+
+    /// <summary>Entrega final: tareas propias del Desarrollador actual, para vincular un impedimento desde el Daily.</summary>
+    public List<TareaItemViewModel> MisTareas { get; set; } = new();
+
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
 }
 
@@ -104,6 +156,11 @@ public class GuardarReunionViewModel
 
     public List<int> ParticipantesIds { get; set; } = new();
 
+    // Entrega final: creación con días recurrentes (solo se usan al crear, no al editar).
+    [DataType(DataType.Date)]
+    public DateTime? FechaFin { get; set; }
+    public List<string> DiasSemana { get; set; } = new();
+
     public List<SprintOpcion> SprintsDisponibles { get; set; } = new();
     public List<ProyectoMiembroItem> MiembrosDisponibles { get; set; } = new();
 }
@@ -123,4 +180,57 @@ public class RealizarReunionViewModel
     public string? Notas { get; set; }
 
     public List<AsistenciaItem> Asistencia { get; set; } = new();
+}
+
+public class RegistrarEvidenciaDiariaViewModel
+{
+    public int IdReunion { get; set; }
+
+    [Required(ErrorMessage = "Debe indicar qué hizo ayer.")]
+    [StringLength(300, ErrorMessage = "No debe superar los 300 caracteres.")]
+    [Display(Name = "Qué hizo ayer")]
+    public string QueHizoAyer { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Debe indicar qué hará hoy.")]
+    [StringLength(300, ErrorMessage = "No debe superar los 300 caracteres.")]
+    [Display(Name = "Qué hará hoy")]
+    public string QueHaraHoy { get; set; } = string.Empty;
+
+    [StringLength(300, ErrorMessage = "No debe superar los 300 caracteres.")]
+    [Display(Name = "Qué lo bloquea")]
+    public string? Bloqueo { get; set; }
+
+    public bool CrearImpedimento { get; set; }
+    public int? IdTareaImpedimento { get; set; }
+    public string? SeveridadImpedimento { get; set; }
+}
+
+public class RetroalimentarHistoriaViewModel
+{
+    public int IdReunion { get; set; }
+    public int IdHistoria { get; set; }
+
+    [Required]
+    public string Resultado { get; set; } = string.Empty;
+
+    [StringLength(500, ErrorMessage = "El comentario no debe superar los 500 caracteres.")]
+    public string? Comentario { get; set; }
+}
+
+public class CrearAcuerdoViewModel
+{
+    public int IdReunion { get; set; }
+
+    [Required(ErrorMessage = "Debe indicar la descripción del acuerdo.")]
+    [StringLength(300, ErrorMessage = "No debe superar los 300 caracteres.")]
+    public string Descripcion { get; set; } = string.Empty;
+
+    [Required(ErrorMessage = "Debe indicar el responsable.")]
+    [Display(Name = "Responsable")]
+    public int IdResponsable { get; set; }
+
+    [Required(ErrorMessage = "Debe indicar la fecha límite.")]
+    [DataType(DataType.Date)]
+    [Display(Name = "Fecha límite")]
+    public DateTime? FechaLimite { get; set; }
 }

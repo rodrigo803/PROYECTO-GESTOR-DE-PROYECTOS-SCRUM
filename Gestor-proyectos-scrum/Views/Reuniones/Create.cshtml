@@ -31,20 +31,22 @@
 
         <div class="mb-3">
             <label asp-for="IdSprint" class="form-label fw-semibold text-dark">Sprint (opcional)</label>
-            <select asp-for="IdSprint" class="form-select">
+            <select asp-for="IdSprint" id="idSprint" class="form-select">
                 <option value="">Sin Sprint asociado</option>
                 @foreach (var s in Model.SprintsDisponibles)
                 {
-                    <option value="@s.IdSprint" selected="@(Model.IdSprint == s.IdSprint)">@s.Nombre (@s.Estado)</option>
+                    <option value="@s.IdSprint" selected="@(Model.IdSprint == s.IdSprint)"
+                            data-inicio="@s.FechaInicio.ToString("yyyy-MM-dd")" data-fin="@s.FechaFin.ToString("yyyy-MM-dd")">@s.Nombre (@s.Estado)</option>
                 }
             </select>
+            <span class="form-text">Al elegir un Sprint, la fecha de inicio y de fin de abajo se proponen con las del Sprint.</span>
         </div>
 
-        <div class="row g-3 mb-3">
+        <div class="row g-3 mb-2">
             <div class="col-12 col-md-4">
-                <label asp-for="Fecha" class="form-label fw-semibold text-dark">Fecha</label>
+                <label asp-for="Fecha" class="form-label fw-semibold text-dark">Fecha de inicio</label>
                 <span class="text-danger">*</span>
-                <input asp-for="Fecha" type="date" class="form-control" />
+                <input asp-for="Fecha" id="fecha" type="date" class="form-control" />
                 <span asp-validation-for="Fecha" class="text-danger small"></span>
             </div>
             <div class="col-6 col-md-4">
@@ -59,6 +61,29 @@
                 <input asp-for="HoraFin" type="time" class="form-control" />
                 <span asp-validation-for="HoraFin" class="text-danger small"></span>
             </div>
+        </div>
+
+        <div class="mb-3">
+            <label class="form-label fw-semibold text-dark">Reunión recurrente (opcional)</label>
+            <div class="row g-3 align-items-end mb-2">
+                <div class="col-12 col-md-4">
+                    <label asp-for="FechaFin" class="form-label small">Fecha de fin del rango</label>
+                    <input asp-for="FechaFin" id="fechaFin" type="date" class="form-control" />
+                    <span asp-validation-for="FechaFin" class="text-danger small"></span>
+                </div>
+            </div>
+            <div class="btn-group" role="group" aria-label="Días de la semana">
+                @{
+                    var dias = new[] { ("L", "Lun"), ("K", "Mar"), ("M", "Mié"), ("J", "Jue"), ("V", "Vie"), ("S", "Sáb"), ("D", "Dom") };
+                }
+                @foreach (var (codigo, etiqueta) in dias)
+                {
+                    <input type="checkbox" class="btn-check" name="DiasSemana" value="@codigo" id="dia@(codigo)" autocomplete="off"
+                           checked="@(Model.DiasSemana.Contains(codigo))" />
+                    <label class="btn btn-outline-primary btn-sm" for="dia@(codigo)">@etiqueta</label>
+                }
+            </div>
+            <span class="form-text d-block">Si marca días, se crea una reunión en cada día marcado entre la fecha de inicio y la de fin. Sin días marcados, se crea solo en la fecha de inicio.</span>
         </div>
 
         <div class="mb-3">
@@ -92,3 +117,15 @@
         </div>
     </form>
 </div>
+
+<script>
+    // Entrega final: al elegir un Sprint, proponer sus fechas como rango de la recurrencia
+    // (el usuario puede seguir editándolas a mano).
+    document.getElementById('idSprint').addEventListener('change', function () {
+        var opcion = this.selectedOptions[0];
+        var inicio = opcion ? opcion.getAttribute('data-inicio') : null;
+        var fin = opcion ? opcion.getAttribute('data-fin') : null;
+        if (inicio) { document.getElementById('fecha').value = inicio; }
+        if (fin) { document.getElementById('fechaFin').value = fin; }
+    });
+</script>

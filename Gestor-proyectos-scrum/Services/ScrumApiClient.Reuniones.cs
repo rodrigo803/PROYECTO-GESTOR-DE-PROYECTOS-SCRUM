@@ -37,4 +37,19 @@ public partial class ScrumApiClient
 
     public Task<ApiResult<ApiMessageDto>> RechazarCriterioAsync(int idReunion, int idCriterio, string comentario) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/reuniones/{idReunion}/criterios/{idCriterio}/rechazar", new { Comentario = comentario });
+
+    // ---------- Entrega final: Daily Scrum, Sprint Review y Acuerdos ----------
+
+    public Task<ApiResult<ApiMessageDto>> RegistrarEvidenciaDiariaAsync(int idReunion, object payload) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/reuniones/{idReunion}/evidencia-diaria", payload);
+
+    public Task<ApiResult<ApiMessageDto>> RetroalimentarHistoriaAsync(int idReunion, int idHistoria, string resultado, string? comentario) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/reuniones/{idReunion}/historias/{idHistoria}/retroalimentar",
+            new { Resultado = resultado, Comentario = comentario });
+
+    public Task<ApiResult<ApiMessageDto>> CrearAcuerdoAsync(int idReunion, object payload) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/reuniones/{idReunion}/acuerdos", payload);
+
+    public Task<ApiResult<ApiMessageDto>> CumplirAcuerdoAsync(int idReunion, int idAcuerdo) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/reuniones/{idReunion}/acuerdos/{idAcuerdo}/cumplir");
 }

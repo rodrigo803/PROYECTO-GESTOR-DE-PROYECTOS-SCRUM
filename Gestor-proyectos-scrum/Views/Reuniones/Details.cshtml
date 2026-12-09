@@ -5,6 +5,8 @@
     var programada = r.Estado == "Programada";
     var puedeGestionar = Model.PerfilActual.PuedeGestionarReuniones;
     var puedeAprobarCriterios = Model.PerfilActual.PuedeAprobarCriterios;
+    var puedeModerarPoker = Model.PerfilActual.PuedeModerarPlanningPoker;
+    var noCancelada = r.Estado != "Cancelada";
 }
 
 @functions {
@@ -132,7 +134,247 @@
                     }
                 }
             </div>
+
+            <div class="card-custom p-3 mt-4">
+                <h2 class="h6 fw-bold mb-3">Historias sin estimar</h2>
+                @if (!Model.HistoriasSinEstimar.Any())
+                {
+                    <p class="text-muted small mb-0">No hay historias sin estimar en este proyecto.</p>
+                }
+                else
+                {
+                    @foreach (var h in Model.HistoriasSinEstimar)
+                    {
+                        <div class="d-flex flex-wrap justify-content-between align-items-center border rounded p-2 mb-2 gap-2">
+                            <span class="small">@h.Codigo &mdash; @h.Quiero</span>
+                            <div class="d-flex gap-2">
+                                @if (Model.PerfilActual.EsProductOwner)
+                                {
+                                    <form asp-controller="Backlog" asp-action="AjustarPrioridad" method="post" class="d-flex gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="id" value="@h.IdHistoria" />
+                                        <input type="hidden" name="idReunion" value="@r.IdReunion" />
+                                        <select name="prioridad" class="form-select form-select-sm" style="width:auto" onchange="this.form.submit()">
+                                            @foreach (var p in new[] { "Alta", "Media", "Baja" })
+                                            {
+                                                <option value="@p">@p</option>
+                                            }
+                                        </select>
+                                    </form>
+                                }
+                                @if (puedeModerarPoker)
+                                {
+                                    <form asp-controller="PlanningPoker" asp-action="Create" method="post">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="IdHistoria" value="@h.IdHistoria" />
+                                        <input type="hidden" name="IdReunion" value="@r.IdReunion" />
+                                        <button type="submit" class="btn btn-sm btn-outline-primary">
+                                            <i class="bi bi-suit-spade me-1"></i>Abrir Planning Poker
+                                        </button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
         }
+
+        @if (r.Tipo == "Diaria")
+        {
+            <div class="card-custom p-3 mt-4">
+                <h2 class="h6 fw-bold mb-3"><i class="bi bi-sun me-1"></i>Daily Scrum: evidencia resumida</h2>
+                @if (!Model.EvidenciaDiaria.Any())
+                {
+                    <p class="text-muted small mb-0">Nadie ha registrado su evidencia todavía.</p>
+                }
+                else
+                {
+                    @foreach (var e in Model.EvidenciaDiaria)
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="fw-semibold small mb-1">@e.NombreCompleto</div>
+                            <div class="small"><span class="text-muted">Ayer:</span> @e.QueHizoAyer</div>
+                            <div class="small"><span class="text-muted">Hoy:</span> @e.QueHaraHoy</div>
+                            @if (!string.IsNullOrWhiteSpace(e.Bloqueo))
+                            {
+                                <div class="small text-danger">
+                                    <span class="text-muted">Bloqueo:</span> @e.Bloqueo
+                                    @if (e.IdImpedimento is not null)
+                                    {
+                                        <a asp-controller="Impedimentos" asp-action="Details" asp-route-id="@e.IdImpedimento" class="ms-1">(ver impedimento #@e.IdImpedimento)</a>
+                                    }
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+
+                @if (noCancelada && Model.PerfilActual.EsDesarrollador)
+                {
+                    var miEvidencia = Model.EvidenciaDiaria.FirstOrDefault(e => e.IdUsuario == Model.PerfilActual.IdUsuario);
+                    <hr />
+                    <h3 class="h6 fw-bold mb-2">@(miEvidencia is null ? "Registrar mi evidencia" : "Actualizar mi evidencia")</h3>
+                    <form asp-action="RegistrarEvidenciaDiaria" method="post" id="formEvidenciaDiaria">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="IdReunion" value="@r.IdReunion" />
+                        <div class="mb-2">
+                            <label class="form-label small">Qué hice ayer</label>
+                            <textarea name="QueHizoAyer" class="form-control form-control-sm" rows="2" maxlength="300" required>@miEvidencia?.QueHizoAyer</textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Qué haré hoy</label>
+                            <textarea name="QueHaraHoy" class="form-control form-control-sm" rows="2" maxlength="300" required>@miEvidencia?.QueHaraHoy</textarea>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Qué lo bloquea (opcional)</label>
+                            <textarea name="Bloqueo" class="form-control form-control-sm" rows="2" maxlength="300">@miEvidencia?.Bloqueo</textarea>
+                        </div>
+                        <div class="form-check mb-2">
+                            <input class="form-check-input" type="checkbox" name="CrearImpedimento" value="true" id="crearImpedimento" onchange="document.getElementById('bloqueTarea').classList.toggle('d-none', !this.checked)" />
+                            <label class="form-check-label small" for="crearImpedimento">Crear un impedimento con este bloqueo</label>
+                        </div>
+                        <div id="bloqueTarea" class="d-none mb-2 row g-2">
+                            <div class="col-7">
+                                <select name="IdTareaImpedimento" class="form-select form-select-sm">
+                                    <option value="">Seleccione la tarea afectada</option>
+                                    @foreach (var t in Model.MisTareas)
+                                    {
+                                        <option value="@t.IdTarea">@t.Titulo</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-5">
+                                <select name="SeveridadImpedimento" class="form-select form-select-sm">
+                                    @foreach (var s in new[] { "Crítica", "Alta", "Media", "Baja" })
+                                    {
+                                        <option value="@s" selected="@(s == "Media")">@s</option>
+                                    }
+                                </select>
+                            </div>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Guardar evidencia</button>
+                    </form>
+                }
+            </div>
+        }
+
+        @if (r.Tipo == "Revisión")
+        {
+            <div class="card-custom p-3 mt-4">
+                <h2 class="h6 fw-bold mb-3"><i class="bi bi-clipboard-check me-1"></i>Sprint Review: retroalimentación por historia</h2>
+                @if (!Model.HistoriasRevision.Any())
+                {
+                    <p class="text-muted small mb-0">Esta reunión no tiene un Sprint asociado.</p>
+                }
+                else
+                {
+                    @foreach (var h in Model.HistoriasRevision)
+                    {
+                        <div class="border rounded p-2 mb-2">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <span class="small fw-semibold">@h.Codigo &mdash; @h.Quiero</span>
+                                @if (h.Resultado is not null)
+                                {
+                                    <span class="badge @(h.Resultado == "Aprobado" ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">@h.Resultado</span>
+                                }
+                            </div>
+                            @if (!string.IsNullOrWhiteSpace(h.Comentario))
+                            {
+                                <div class="small text-muted mb-2">"@h.Comentario"</div>
+                            }
+                            @if (puedeAprobarCriterios && noCancelada)
+                            {
+                                <div class="d-flex flex-wrap gap-2">
+                                    <form asp-action="RetroalimentarHistoria" method="post" class="d-flex gap-1">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="IdReunion" value="@r.IdReunion" />
+                                        <input type="hidden" name="IdHistoria" value="@h.IdHistoria" />
+                                        <input type="hidden" name="Resultado" value="Aprobado" />
+                                        <button type="submit" class="btn btn-sm btn-success">Aceptar</button>
+                                    </form>
+                                    <form asp-action="RetroalimentarHistoria" method="post" class="d-flex gap-1" onsubmit="return pedirComentarioRechazo(this);">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="IdReunion" value="@r.IdReunion" />
+                                        <input type="hidden" name="IdHistoria" value="@h.IdHistoria" />
+                                        <input type="hidden" name="Resultado" value="Rechazado" />
+                                        <input type="hidden" name="Comentario" class="comentario-rechazo" />
+                                        <button type="submit" class="btn btn-sm btn-outline-danger">Rechazar</button>
+                                    </form>
+                                </div>
+                            }
+                        </div>
+                    }
+                }
+            </div>
+        }
+
+        <div class="card-custom p-3 mt-4">
+            <h2 class="h6 fw-bold mb-3"><i class="bi bi-check2-square me-1"></i>Acuerdos</h2>
+            @if (!Model.Acuerdos.Any())
+            {
+                <p class="text-muted small mb-0">No hay acuerdos registrados en esta reunión.</p>
+            }
+            else
+            {
+                @foreach (var a in Model.Acuerdos)
+                {
+                    <div class="d-flex justify-content-between align-items-center border rounded p-2 mb-2 gap-2">
+                        <div class="small">
+                            <div>@a.Descripcion</div>
+                            <div class="text-muted">@a.ResponsableNombre &middot; vence @a.FechaLimite.ToString("dd/MM/yyyy")</div>
+                        </div>
+                        @if (a.Cumplido)
+                        {
+                            <span class="badge bg-success-subtle text-success">Cumplido</span>
+                        }
+                        else if (puedeGestionar)
+                        {
+                            <form asp-action="CumplirAcuerdo" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="idReunion" value="@r.IdReunion" />
+                                <input type="hidden" name="idAcuerdo" value="@a.IdAcuerdo" />
+                                <button type="submit" class="btn btn-sm btn-outline-success">Marcar cumplido</button>
+                            </form>
+                        }
+                        else
+                        {
+                            <span class="badge bg-warning-subtle text-warning-emphasis">Pendiente</span>
+                        }
+                    </div>
+                }
+            }
+
+            @if (puedeGestionar && noCancelada)
+            {
+                <hr />
+                <h3 class="h6 fw-bold mb-2">Nuevo acuerdo</h3>
+                <form asp-action="CrearAcuerdo" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="IdReunion" value="@r.IdReunion" />
+                    <div class="mb-2">
+                        <label class="form-label small">Descripción</label>
+                        <input name="Descripcion" class="form-control form-control-sm" maxlength="300" required />
+                    </div>
+                    <div class="row g-2 mb-2">
+                        <div class="col-7">
+                            <label class="form-label small">Responsable</label>
+                            <select name="IdResponsable" class="form-select form-select-sm" required>
+                                @foreach (var p in Model.Participantes)
+                                {
+                                    <option value="@p.IdUsuario">@p.NombreCompleto</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="col-5">
+                            <label class="form-label small">Fecha límite</label>
+                            <input name="FechaLimite" type="date" class="form-control form-control-sm" required />
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary w-100">Registrar acuerdo</button>
+                </form>
+            }
+        </div>
     </div>
 
     <div class="col-12 col-lg-5">

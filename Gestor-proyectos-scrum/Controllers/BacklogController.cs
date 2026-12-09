@@ -100,6 +100,20 @@ public class BacklogController : Controller
         return RedirectToAction(nameof(Index));
     }
 
+    // Entrega final: ajuste rápido de prioridad desde la agenda de Refinamiento de una reunión.
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.BacklogGestionar)]
+    public async Task<IActionResult> AjustarPrioridad(int id, string prioridad, int idReunion)
+    {
+        var resultado = await _apiClient.AjustarPrioridadHistoriaAsync(id, prioridad);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Prioridad actualizada."
+            : resultado.Error ?? "No fue posible actualizar la prioridad.";
+
+        return RedirectToAction("Details", "Reuniones", new { id = idReunion });
+    }
+
     [HttpGet]
     [Authorize(Roles = Permisos.Desarrollador)]
     public async Task<IActionResult> Cliente()

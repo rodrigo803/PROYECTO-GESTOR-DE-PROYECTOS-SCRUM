@@ -19,4 +19,8 @@ public partial class ScrumApiClient
 
     public Task<ApiResult<ApiMessageDto>> EliminarHistoriaAsync(int idHistoria) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Delete, $"api/backlog/historias/{idHistoria}");
+
+    /// <summary>Entrega final: ajuste rápido de prioridad desde la agenda de Refinamiento.</summary>
+    public Task<ApiResult<ApiMessageDto>> AjustarPrioridadHistoriaAsync(int idHistoria, string prioridad) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Put, $"api/backlog/historias/{idHistoria}/prioridad", new { Prioridad = prioridad });
 }
