@@ -37,6 +37,24 @@ public static class BacklogEndpoints
         })
         .RequireRoles(RolesLectura);
 
+        // GET /api/backlog/proyectos/{idProyecto}/responsables (HU-08, Jesús: solo miembros activos de ESTE proyecto)
+        group.MapGet("/proyectos/{idProyecto:int}/responsables", async (int idProyecto, HttpContext ctx, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            if (!await PuedeAccederAsync(ctx, conexion, idProyecto))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a este proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var personas = await conexion.QueryAsync<ResponsableKanbanDto>(@"
+                SELECT u.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS Nombre
+                FROM ProyectoMiembros pm JOIN Usuarios u ON u.IdUsuario = pm.IdUsuario
+                WHERE pm.IdProyecto = @IdProyecto AND u.Activo = 1
+                ORDER BY u.Nombre, u.Apellidos;", new { IdProyecto = idProyecto });
+            return Results.Ok(personas);
+        })
+        .RequireRoles(RolesLectura);
+
         // GET /api/backlog/proyectos/{idProyecto}/historias
         group.MapGet("/proyectos/{idProyecto:int}/historias", async (int idProyecto, HttpContext ctx, ConexionDbApi db) =>
         {
@@ -84,6 +102,7 @@ public static class BacklogEndpoints
                 var idHistoria = await conexion.ExecuteScalarAsync<int>("SELECT LAST_INSERT_ID();", transaction: transaccion);
 
                 await InsertarCriteriosAsync(conexion, idHistoria, criterios, transaccion);
+                await SincronizarTareasAsync(conexion, idHistoria, req.IdProyecto, req.Tareas, transaccion);
                 await ValidarCriteriosAprobadosParaListaAsync(conexion, idHistoria, req.Estado, transaccion);
 
                 var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
@@ -155,6 +174,7 @@ public static class BacklogEndpoints
                     await InsertarCriteriosAsync(conexion, id, criteriosNuevos, transaccion);
                 }
 
+                await SincronizarTareasAsync(conexion, id, req.IdProyecto, req.Tareas, transaccion);
                 await ValidarCriteriosAprobadosParaListaAsync(conexion, id, req.Estado, transaccion);
 
                 await conexion.ExecuteAsync(@"
@@ -309,7 +329,31 @@ public static class BacklogEndpoints
             ORDER BY h.OrdenPrioridad, h.IdHistoria;",
             new { IdProyecto = idProyecto });
 
-        return historias.ToList();
+        var lista = historias.ToList();
+        if (lista.Count == 0)
+        {
+            return lista;
+        }
+
+        // HU-08 (Jesús): tareas planificadas de cada historia, para el resumen del Backlog y el Kanban.
+        var ids = lista.Select(h => h.IdHistoria).ToArray();
+        var tareas = (await conexion.QueryAsync<TareaBacklogDto>(@"
+            SELECT t.IdTarea, t.IdHistoria, t.Titulo, t.Descripcion, t.IdResponsable,
+                   CONCAT(u.Nombre, ' ', u.Apellidos) AS ResponsableNombre,
+                   t.PuntosEstimados, t.Estado
+            FROM TareasBacklog t LEFT JOIN Usuarios u ON u.IdUsuario = t.IdResponsable
+            WHERE t.IdHistoria IN @Ids ORDER BY t.IdTarea;", new { Ids = ids })).ToList();
+
+        foreach (var historia in lista)
+        {
+            historia.Tareas = tareas.Where(t => t.IdHistoria == historia.IdHistoria).ToList();
+            historia.TotalTareas = historia.Tareas.Count;
+            historia.TareasFinalizadas = historia.Tareas.Count(t => t.Estado == "Finalizado");
+            historia.PuntosTareas = historia.Tareas.Sum(t => t.PuntosEstimados);
+            historia.PuntosRestantes = historia.Tareas.Where(t => t.Estado != "Finalizado").Sum(t => t.PuntosEstimados);
+        }
+
+        return lista;
     }
 
     /// <summary>Fase 5a: una historia solo puede quedar Lista o En Sprint si TODOS sus criterios de
@@ -407,7 +451,94 @@ public static class BacklogEndpoints
             return (false, "Para marcar la historia como Lista o En Sprint necesitas estimación y al menos un criterio de aceptación.", criterios);
         }
 
+        if (req.Tareas is { Count: > 50 })
+        {
+            return (false, "Máximo 50 tareas planificadas por historia.", criterios);
+        }
+
+        if (req.Tareas is not null)
+        {
+            if (req.Tareas.Any(t => t.IdTarea < 0 || string.IsNullOrWhiteSpace(t.Titulo) || t.Titulo.Trim().Length > 150 ||
+                                    t.Descripcion?.Length > 500 || t.PuntosEstimados is < 1 or > 100))
+            {
+                return (false, "Cada tarea necesita título (máximo 150 caracteres) y entre 1 y 100 puntos.", criterios);
+            }
+
+            if (req.Tareas.Where(t => t.IdTarea != 0).Select(t => t.IdTarea).Distinct().Count() !=
+                req.Tareas.Count(t => t.IdTarea != 0))
+            {
+                return (false, "No se permiten identificadores de tareas repetidos.", criterios);
+            }
+        }
+
         return (true, string.Empty, criterios);
+    }
+
+    // HU-08 (Jesús): guarda las tareas de la historia en la MISMA transacción que la historia.
+    // No altera estados existentes: los estados se cambian solo desde el Kanban y quedan en Auditoria.
+    private static async Task SincronizarTareasAsync(MySqlConnection conexion, int idHistoria, int idProyecto,
+        List<GuardarTareaBacklogDto>? tareas, MySqlTransaction tx)
+    {
+        if (tareas is null)
+        {
+            return;
+        }
+
+        var responsables = tareas.Where(t => t.IdResponsable is > 0)
+            .Select(t => t.IdResponsable!.Value).Distinct().ToArray();
+        if (responsables.Length > 0)
+        {
+            var validos = await conexion.ExecuteScalarAsync<int>(@"
+                SELECT COUNT(DISTINCT pm.IdUsuario)
+                FROM ProyectoMiembros pm JOIN Usuarios u ON u.IdUsuario = pm.IdUsuario AND u.Activo = 1
+                WHERE pm.IdProyecto = @IdProyecto AND pm.IdUsuario IN @Responsables;",
+                new { IdProyecto = idProyecto, Responsables = responsables }, tx);
+            if (validos != responsables.Length)
+            {
+                throw new InvalidOperationException("El responsable de una tarea debe ser un miembro activo de este proyecto.");
+            }
+        }
+
+        var idsActuales = (await conexion.QueryAsync<int>(
+            "SELECT IdTarea FROM TareasBacklog WHERE IdHistoria = @IdHistoria FOR UPDATE;",
+            new { IdHistoria = idHistoria }, tx)).ToHashSet();
+        var conservar = tareas.Where(t => t.IdTarea > 0).Select(t => t.IdTarea).ToHashSet();
+        if (!conservar.IsSubsetOf(idsActuales))
+        {
+            throw new InvalidOperationException("La solicitud contiene tareas de otra historia o no existentes.");
+        }
+
+        foreach (var idEliminar in idsActuales.Except(conservar))
+        {
+            await conexion.ExecuteAsync("DELETE FROM TareasBacklog WHERE IdTarea = @IdTarea AND IdHistoria = @IdHistoria;",
+                new { IdTarea = idEliminar, IdHistoria = idHistoria }, tx);
+        }
+
+        foreach (var t in tareas)
+        {
+            var paramsTarea = new
+            {
+                IdHistoria = idHistoria,
+                t.IdTarea,
+                Titulo = t.Titulo.Trim(),
+                Descripcion = string.IsNullOrWhiteSpace(t.Descripcion) ? null : t.Descripcion.Trim(),
+                IdResponsable = t.IdResponsable is > 0 ? t.IdResponsable : null,
+                t.PuntosEstimados
+            };
+            if (t.IdTarea > 0)
+            {
+                await conexion.ExecuteAsync(@"
+                    UPDATE TareasBacklog SET Titulo=@Titulo, Descripcion=@Descripcion,
+                        IdResponsable=@IdResponsable, PuntosEstimados=@PuntosEstimados
+                    WHERE IdHistoria=@IdHistoria AND IdTarea=@IdTarea;", paramsTarea, tx);
+            }
+            else
+            {
+                await conexion.ExecuteAsync(@"
+                    INSERT INTO TareasBacklog (IdHistoria, Titulo, Descripcion, IdResponsable, PuntosEstimados)
+                    VALUES (@IdHistoria, @Titulo, @Descripcion, @IdResponsable, @PuntosEstimados);", paramsTarea, tx);
+            }
+        }
     }
 
     private sealed class HistoriaIdentificacionFila

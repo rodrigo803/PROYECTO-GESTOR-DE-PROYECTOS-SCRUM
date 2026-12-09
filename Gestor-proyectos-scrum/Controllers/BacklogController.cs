@@ -51,6 +51,8 @@ public class BacklogController : Controller
 
         vm.Historias = historiasRes.Datos ?? new List<HistoriaDto>();
 
+        var responsablesRes = await _apiClient.ObtenerResponsablesBacklogAsync(vm.ProyectoId);
+        ViewBag.Responsables = responsablesRes.Datos ?? new List<ResponsableKanbanVista>();
         ViewBag.PuedeEditar = PuedeEditar;
         return View(vm);
     }
@@ -58,9 +60,27 @@ public class BacklogController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = Permisos.BacklogGestionar)]
-    public async Task<IActionResult> Guardar(HistoriaDto h)
+    public async Task<IActionResult> Guardar(HistoriaDto h, string? tareasJson)
     {
         var redirigir = RedirectToAction(nameof(Index));
+        var proyecto = _proyectoActivo.IdProyecto;
+        if (proyecto is null || h.IdProyecto != proyecto)
+        {
+            TempData["Error"] = "La historia debe pertenecer al proyecto activo.";
+            return redirigir;
+        }
+
+        List<TareaBacklogVista>? tareas;
+        try
+        {
+            tareas = System.Text.Json.JsonSerializer.Deserialize<List<TareaBacklogVista>>(
+                tareasJson ?? "[]", new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            TempData["Error"] = "No se pudo leer el listado de tareas.";
+            return redirigir;
+        }
 
         var payload = new
         {
@@ -73,7 +93,8 @@ public class BacklogController : Controller
             h.OrdenPrioridad,
             h.Estimacion,
             h.Estado,
-            h.CriteriosTexto
+            h.CriteriosTexto,
+            Tareas = tareas?.Select(t => new { t.IdTarea, t.Titulo, t.Descripcion, t.IdResponsable, t.PuntosEstimados }).ToList()
         };
 
         var resultado = h.IdHistoria == 0

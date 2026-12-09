@@ -11,6 +11,10 @@ public partial class ScrumApiClient
     public Task<ApiResult<List<HistoriaDto>>> ObtenerHistoriasBacklogAsync(int idProyecto) =>
         EnviarAsync<List<HistoriaDto>>(HttpMethod.Get, $"api/backlog/proyectos/{idProyecto}/historias");
 
+    /// <summary>HU-08 (Jesús): miembros activos del proyecto, para asignar responsable a una tarea.</summary>
+    public Task<ApiResult<List<ResponsableKanbanVista>>> ObtenerResponsablesBacklogAsync(int idProyecto) =>
+        EnviarAsync<List<ResponsableKanbanVista>>(HttpMethod.Get, $"api/backlog/proyectos/{idProyecto}/responsables");
+
     public Task<ApiResult<ApiMessageDto>> CrearHistoriaAsync(object payload) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, "api/backlog/historias", payload);
 

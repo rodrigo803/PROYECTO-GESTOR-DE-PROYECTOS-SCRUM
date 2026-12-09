@@ -17,4 +17,11 @@ public class HistoriaDto
     public string CriteriosTexto { get; set; } = string.Empty;
     public int TotalCriterios { get; set; }
     public string? NombreProyecto { get; set; }
+
+    /// <summary>HU-08 (Jesús): tareas planificadas de la historia, para el Backlog y el Kanban.</summary>
+    public List<TareaBacklogVista> Tareas { get; set; } = new();
+    public int TotalTareas { get; set; }
+    public int TareasFinalizadas { get; set; }
+    public int PuntosTareas { get; set; }
+    public int PuntosRestantes { get; set; }
 }
