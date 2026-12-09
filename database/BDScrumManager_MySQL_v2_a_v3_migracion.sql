@@ -380,6 +380,28 @@ ALTER TABLE ProyectoMiembros
   CHECK (RolProyecto IN ('Product Owner', 'Scrum Master', 'Desarrollador', 'Stakeholder'));
 
 -- =========================================================
+-- 18) TareasBacklog (HU-08, Jesús): tablero Kanban. Ejecutar UNA VEZ.
+-- Tareas planificadas de una historia ANTES de comprometerla a un Sprint;
+-- independiente de Tareas (HU-07, que vive dentro del Sprint). No altera
+-- ninguna tabla existente.
+-- =========================================================
+create table if not exists TareasBacklog
+(
+IdTarea int auto_increment primary key,
+IdHistoria int not null,
+Titulo varchar(150) not null,
+Descripcion varchar(500) null,
+IdResponsable int null,
+PuntosEstimados int not null default 1 check (PuntosEstimados between 1 and 100),
+Estado varchar(15) not null default 'Pendiente' check (Estado in ('Pendiente', 'En progreso', 'En revisión', 'Finalizado')),
+FechaRegistro datetime not null default current_timestamp,
+FechaFinalizacion datetime null,
+constraint fk_TareasBacklog_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria) on delete cascade,
+constraint fk_TareasBacklog_IdResponsable foreign key (IdResponsable) references Usuarios (IdUsuario),
+index ix_TareasBacklog_HistoriaEstado (IdHistoria, Estado)
+) engine = InnoDB default charset = utf8mb4;
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.
