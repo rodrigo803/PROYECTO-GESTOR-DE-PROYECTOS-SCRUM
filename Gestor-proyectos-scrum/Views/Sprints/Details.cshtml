@@ -174,7 +174,7 @@
                     <div class="p-3 rounded-3 bg-light border">
                         <div class="fw-semibold text-dark small mb-1">Cerrar Sprint Activo</div>
                         <p class="small text-muted mb-2">
-                            Al cerrar el Sprint: las historias cuyas tareas estén 100% finalizadas pasarán a <strong>Terminada</strong>. Las historias incompletas regresarán automáticamente al Product Backlog en estado <strong>Lista</strong>.
+                            Al cerrar el Sprint: las historias cuyas tareas estén 100% finalizadas pasarán a <strong>Terminada</strong>. Las historias incompletas se quedan comprometidas en este Sprint, con sus tareas pendientes tal cual, hasta que se decida en Planificación.
                         </p>
                         <button type="button"
                                 class="btn btn-danger btn-sm w-100 d-inline-flex align-items-center justify-content-center gap-1"
@@ -187,10 +187,18 @@
                 }
                 else
                 {
+                    var pendientes = Model.Historias.Count(h => h.Resultado == "Comprometida");
                     <div class="alert alert-secondary small mb-0">
                         <i class="bi bi-archive-fill me-1"></i>
                         Este Sprint ya fue <strong>Cerrado</strong>. Sus registros e indicadores históricos son de solo lectura.
                     </div>
+                    @if (pendientes > 0)
+                    {
+                        <div class="alert alert-warning small mt-2 mb-0 d-flex align-items-center justify-content-between gap-2">
+                            <span><i class="bi bi-exclamation-triangle me-1"></i>Quedan @pendientes historia(s) sin terminar en este Sprint.</span>
+                            <a asp-controller="Planificacion" asp-action="Index" class="btn btn-sm btn-warning text-nowrap">Ir a Historias no terminadas</a>
+                        </div>
+                    }
                 }
             </div>
         </div>
@@ -381,17 +389,10 @@
                         <p class="small text-muted mb-3">
                             Al confirmar el cierre de <strong>@s.Nombre</strong>:
                         </p>
-                        <ul class="small text-muted mb-3">
+                        <ul class="small text-muted mb-0">
                             <li>Las historias comprometidas con todas sus tareas al 100% pasarán a estado <strong>Terminada</strong>.</li>
-                            <li>Las historias con tareas pendientes o en curso regresarán al Product Backlog en estado <strong>Lista</strong>.</li>
+                            <li>Las historias con tareas pendientes o en curso se quedan comprometidas en este Sprint, con sus tareas tal cual: después decides en Planificación si se trasladan o regresan al Backlog.</li>
                         </ul>
-                        <div class="mb-2">
-                            <label class="form-label fw-semibold text-dark small">Resultado para historias incompletas <span class="text-danger">*</span></label>
-                            <select name="destinoIncompletas" class="form-select">
-                                <option value="Devuelta">Devuelta al Product Backlog (Estado = Lista)</option>
-                                <option value="Replanificada">Replanificada para siguiente Sprint (Estado = Lista)</option>
-                            </select>
-                        </div>
                     </div>
 
                     <div class="modal-footer bg-light px-4 py-3">

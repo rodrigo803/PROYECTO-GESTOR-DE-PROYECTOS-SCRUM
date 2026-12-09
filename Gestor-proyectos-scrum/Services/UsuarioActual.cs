@@ -33,6 +33,9 @@ public class UsuarioActual
 
     public bool PuedeGestionarProyectos() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ProyectosGestionar);
 
+    /// <summary>Fase 3: capacidad de Sprint y duración; a diferencia de PuedeGestionarProyectos, el SM también puede.</summary>
+    public bool PuedeEditarCapacidad() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ProyectosCapacidad);
+
     public bool PuedeGestionarBacklog() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.BacklogGestionar);
 
     public bool PuedeGestionarSprints() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.SprintsGestionar);
@@ -42,4 +45,19 @@ public class UsuarioActual
     public bool PuedePlanificarSprint() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanificacionPlanificar);
 
     public bool PuedeAprobarHistorias() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanificacionAprobar);
+
+    /// <summary>Fase 4a: priorizar, asignar responsable, marcar "llevar a reunión" y resolver impedimentos.</summary>
+    public bool PuedeGestionarImpedimentos() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ImpedimentosGestionar);
+
+    /// <summary>Fase 5a: crear, editar, cancelar reuniones y registrar asistencia.</summary>
+    public bool PuedeGestionarReuniones() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.ReunionesGestionar);
+
+    /// <summary>Fase 5a: aprobar o rechazar criterios de aceptación en una reunión de Refinamiento.</summary>
+    public bool PuedeAprobarCriterios() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.CriteriosAprobar);
+
+    /// <summary>Fase 5b: abrir una sesión de Planning Poker y moderarla (revelar, nueva ronda, cerrar).</summary>
+    public bool PuedeModerarPlanningPoker() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanningPokerModerar);
+
+    /// <summary>Fase 5b: votar en una sesión de Planning Poker (SM y Desarrollador; el PO no vota).</summary>
+    public bool PuedeVotarPlanningPoker() => Permisos.TieneUnoDeLosRoles(Rol, Permisos.PlanningPokerVotar);
 }

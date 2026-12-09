@@ -79,6 +79,9 @@
         <li class="nav-item" role="presentation">
             <button class="nav-link" id="tab-historial-btn" data-bs-toggle="tab" data-bs-target="#tab-historial" type="button" role="tab">Historial</button>
         </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" id="tab-capacidad-btn" data-bs-toggle="tab" data-bs-target="#tab-capacidad" type="button" role="tab">Capacidad y entrega</button>
+        </li>
     </ul>
 
     <div class="tab-content p-4">
@@ -179,7 +182,7 @@
                                         <select name="nuevoRol" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()" aria-label="Cambiar rol">
                                             <option value="Product Owner" selected="@(miembro.RolProyecto == "Product Owner")">Product Owner</option>
                                             <option value="Scrum Master" selected="@(miembro.RolProyecto == "Scrum Master")">Scrum Master</option>
-                                            <option value="Developer" selected="@(miembro.RolProyecto == "Developer")">Developer</option>
+                                            <option value="Desarrollador" selected="@(miembro.RolProyecto == "Desarrollador")">Desarrollador</option>
                                             <option value="Stakeholder" selected="@(miembro.RolProyecto == "Stakeholder")">Stakeholder</option>
                                         </select>
                                     </form>
@@ -212,7 +215,7 @@
                         }
                     </select>
                     <select name="rolProyecto" class="form-select form-select-sm" style="max-width: 170px;" aria-label="Rol del nuevo miembro">
-                        <option value="Developer">Developer</option>
+                        <option value="Desarrollador">Desarrollador</option>
                         <option value="Product Owner">Product Owner</option>
                         <option value="Scrum Master">Scrum Master</option>
                         <option value="Stakeholder">Stakeholder</option>
@@ -249,6 +252,131 @@
                         </li>
                     }
                 </ul>
+            }
+        </div>
+
+        <!-- Capacidad y entrega (Fase 3) -->
+        <div class="tab-pane fade" id="tab-capacidad" role="tabpanel">
+            <h6 class="fw-bold text-dark mb-2">Proyección de entrega</h6>
+            @if (Model.Proyeccion is null)
+            {
+                <p class="text-muted small">No fue posible calcular la proyección de entrega.</p>
+            }
+            else
+            {
+                var p = Model.Proyeccion;
+                <dl class="row small mb-4">
+                    <dt class="col-6 col-sm-5 text-muted">Puntos pendientes del Backlog</dt>
+                    <dd class="col-6 col-sm-7 text-dark">@p.PuntosPendientes pts</dd>
+                    <dt class="col-6 col-sm-5 text-muted">Historias sin estimar</dt>
+                    <dd class="col-6 col-sm-7 text-dark">
+                        @p.HistoriasSinEstimar
+                        @if (p.HistoriasSinEstimar > 0)
+                        {
+                            <span class="text-muted">(no cuentan en la proyección)</span>
+                        }
+                    </dd>
+                    <dt class="col-6 col-sm-5 text-muted">Capacidad por Sprint</dt>
+                    <dd class="col-6 col-sm-7 text-dark">@p.CapacidadPorSprint pts</dd>
+                    @if (p.PuntosPendientes <= 0)
+                    {
+                        <dt class="col-6 col-sm-5 text-muted">Sprints necesarios</dt>
+                        <dd class="col-6 col-sm-7 text-success fw-semibold"><i class="bi bi-check-circle me-1"></i>No quedan puntos pendientes</dd>
+                    }
+                    else if (!p.TieneCapacidad)
+                    {
+                        <dt class="col-6 col-sm-5 text-muted">Sprints necesarios</dt>
+                        <dd class="col-6 col-sm-7 text-danger">
+                            No se puede proyectar: el proyecto no tiene desarrolladores con capacidad de Sprint definida.
+                        </dd>
+                    }
+                    else
+                    {
+                        <dt class="col-6 col-sm-5 text-muted">Sprints necesarios</dt>
+                        <dd class="col-6 col-sm-7 text-dark">@p.SprintsNecesarios</dd>
+                        <dt class="col-6 col-sm-5 text-muted">Duración estimada</dt>
+                        <dd class="col-6 col-sm-7 text-dark">@p.DuracionEstimadaDias días</dd>
+                        <dt class="col-6 col-sm-5 text-muted">Fecha estimada de entrega</dt>
+                        <dd class="col-6 col-sm-7 text-dark fw-semibold">@p.FechaEstimadaEntrega?.ToString("dd/MM/yyyy")</dd>
+                    }
+                </dl>
+            }
+
+            <h6 class="fw-bold text-dark mb-2">Capacidad del Sprint</h6>
+            @{
+                var developers = Model.Miembros.Where(m => m.RolProyecto == "Desarrollador").ToList();
+            }
+            @if (Model.PuedeEditarCapacidad)
+            {
+                <form asp-action="ActualizarCapacidad" asp-route-id="@Model.IdProyecto" method="post" class="mb-0">
+                    @Html.AntiForgeryToken()
+                    <div class="mb-3" style="max-width: 320px;">
+                        <label class="form-label small text-muted" for="duracionSprintDias">Duración de un Sprint (días)</label>
+                        <input type="number" min="7" max="30" step="1" class="form-control" id="duracionSprintDias"
+                               name="DuracionSprintDias" value="@Model.DuracionSprintDias" required />
+                        <div class="form-text">Entre 7 y 30 días.</div>
+                    </div>
+
+                    @if (!developers.Any())
+                    {
+                        <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Desarrollador) para asignarles capacidad.</p>
+                    }
+                    else
+                    {
+                        <table class="table table-sm align-middle">
+                            <thead>
+                                <tr>
+                                    <th>Desarrollador</th>
+                                    <th style="max-width:140px;">Capacidad (pts/Sprint)</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @for (var i = 0; i < developers.Count; i++)
+                                {
+                                    <tr>
+                                        <td>
+                                            @developers[i].NombreCompleto
+                                            <input type="hidden" name="Capacidades[@i].IdUsuario" value="@developers[i].IdUsuario" />
+                                        </td>
+                                        <td style="max-width:140px;">
+                                            <input type="number" min="0" step="1" class="form-control form-control-sm"
+                                                   name="Capacidades[@i].CapacidadPuntosSprint" value="@developers[i].CapacidadPuntosSprint" required />
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    }
+
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="bi bi-save me-1"></i>Guardar capacidad</button>
+                </form>
+            }
+            else
+            {
+                <dl class="row small mb-3">
+                    <dt class="col-6 col-sm-5 text-muted">Duración de un Sprint</dt>
+                    <dd class="col-6 col-sm-7 text-dark">@Model.DuracionSprintDias días</dd>
+                </dl>
+                @if (!developers.Any())
+                {
+                    <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Desarrollador).</p>
+                }
+                else
+                {
+                    <ul class="list-group list-group-flush mb-0">
+                        @foreach (var dev in developers)
+                        {
+                            <li class="list-group-item d-flex justify-content-between px-0">
+                                <span>@dev.NombreCompleto</span>
+                                <span class="text-dark fw-semibold">@dev.CapacidadPuntosSprint pts</span>
+                            </li>
+                        }
+                    </ul>
+                }
+                @if (Model.Estado == "Cerrado")
+                {
+                    <p class="text-muted small mt-2 mb-0"><i class="bi bi-lock-fill me-1"></i>Este proyecto está cerrado: no se puede editar su capacidad.</p>
+                }
             }
         </div>
 

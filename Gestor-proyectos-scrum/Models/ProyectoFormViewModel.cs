@@ -40,7 +40,7 @@ public class ProyectoFormViewModel
     [Display(Name = "Scrum Master")]
     public int? IdScrumMaster { get; set; }
 
-    [Display(Name = "Developers")]
+    [Display(Name = "Desarrolladores")]
     public List<int> IdsDevelopers { get; set; } = new();
 
     /// <summary>Usuarios activos disponibles para los selects. Se llena en el controller.</summary>

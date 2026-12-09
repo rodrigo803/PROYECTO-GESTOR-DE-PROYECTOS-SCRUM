@@ -1,0 +1,229 @@
+@model Gestor_proyectos_scrum.Models.PlanningPokerDetailsViewModel
+@{
+    ViewData["Title"] = "Sesión de Planning Poker";
+    var s = Model.Sesion;
+    var abierta = s.Estado == "Abierta";
+    var puedeVotar = Model.PerfilActual.PuedeVotarPlanningPoker;
+    var puedeModerar = Model.PerfilActual.PuedeModerarPlanningPoker;
+    var cartas = (string[])ViewBag.Cartas;
+}
+
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-4">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small text-muted">
+                <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none text-muted">Inicio</a></li>
+                <li class="breadcrumb-item"><a asp-action="Index" class="text-decoration-none text-muted">Planning Poker</a></li>
+                <li class="breadcrumb-item active text-primary fw-medium" aria-current="page">Detalle</li>
+            </ol>
+        </nav>
+        <h1 class="page-title mb-0">@s.HistoriaCodigo &mdash; @s.HistoriaQuiero</h1>
+    </div>
+    <a asp-action="Index" class="btn btn-outline-secondary">Volver</a>
+</div>
+
+<div class="row g-4">
+    <div class="col-12 col-lg-7">
+        <div class="card-custom p-3 mb-4">
+            <div class="mb-2">
+                <span class="badge @(abierta ? "bg-info-subtle text-info" : "bg-secondary-subtle text-secondary")">@s.Estado</span>
+                @if (abierta)
+                {
+                    <span class="badge bg-light text-dark border">Ronda @s.RondaActual</span>
+                    <span class="badge @(s.Revelada ? "bg-success-subtle text-success" : "bg-warning-subtle text-warning-emphasis")">
+                        @(s.Revelada ? "Revelada" : "Votando")
+                    </span>
+                }
+            </div>
+            <dl class="row small mb-0">
+                <dt class="col-5 text-muted">Proyecto</dt><dd class="col-7">@s.ProyectoCodigo</dd>
+                <dt class="col-5 text-muted">Moderador</dt><dd class="col-7">@s.ModeradorNombre</dd>
+                @if (s.EstimacionFinal is not null)
+                {
+                    <dt class="col-5 text-muted">Estimación final</dt><dd class="col-7 fw-bold">@s.EstimacionFinal pts</dd>
+                    <dt class="col-5 text-muted">Nota</dt><dd class="col-7">@s.Nota</dd>
+                    <dt class="col-5 text-muted">Fecha de cierre</dt><dd class="col-7">@s.FechaCierre?.ToString("dd/MM/yyyy HH:mm")</dd>
+                }
+                @if (Model.Participantes.Any())
+                {
+                    <dt class="col-5 text-muted">Participantes</dt><dd class="col-7">@string.Join(", ", Model.Participantes)</dd>
+                }
+            </dl>
+        </div>
+
+        @if (abierta && !s.Revelada)
+        {
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Quién ha votado</h2>
+                @if (!Model.QuienesVotaron.Any())
+                {
+                    <p class="text-muted small mb-0">Nadie ha votado todavía.</p>
+                }
+                else
+                {
+                    <ul class="list-unstyled mb-0">
+                        @foreach (var v in Model.QuienesVotaron)
+                        {
+                            <li class="small mb-1"><i class="bi bi-check-circle-fill text-success me-1"></i>@v.NombreCompleto</li>
+                        }
+                    </ul>
+                }
+            </div>
+
+            @if (puedeVotar)
+            {
+                <div class="card-custom p-3">
+                    <h2 class="h6 fw-bold mb-3">Tu voto</h2>
+                    <div class="d-flex flex-wrap gap-2">
+                        @foreach (var c in cartas)
+                        {
+                            <form asp-action="Votar" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@s.IdSesionPoker" />
+                                <input type="hidden" name="valor" value="@c" />
+                                <button type="submit" class="btn btn-outline-primary" style="width:56px;height:72px;font-size:1.25rem;">@c</button>
+                            </form>
+                        }
+                    </div>
+                </div>
+            }
+        }
+        else
+        {
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Votos @(s.Revelada && abierta ? $"(ronda {s.RondaActual})" : "")</h2>
+                @if (!Model.Votos.Any())
+                {
+                    <p class="text-muted small mb-0">Nadie votó en esta ronda.</p>
+                }
+                else
+                {
+                    <ul class="list-unstyled mb-3">
+                        @foreach (var v in Model.Votos)
+                        {
+                            <li class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="small">@v.NombreCompleto</span>
+                                <span class="badge bg-primary-subtle text-primary fs-6">@v.Valor</span>
+                            </li>
+                        }
+                    </ul>
+                    <div class="row text-center small border-top pt-2">
+                        <div class="col-4"><div class="text-muted">Mínimo</div><div class="fw-bold">@(Model.Minimo?.ToString() ?? "—")</div></div>
+                        <div class="col-4"><div class="text-muted">Máximo</div><div class="fw-bold">@(Model.Maximo?.ToString() ?? "—")</div></div>
+                        <div class="col-4"><div class="text-muted">Promedio</div><div class="fw-bold">@(Model.Promedio?.ToString() ?? "—")</div></div>
+                    </div>
+                    @if (Model.CantidadDesconocidos > 0)
+                    {
+                        <p class="text-muted small text-center mb-0 mt-2">@Model.CantidadDesconocidos voto(s) "?" (no contados en las estadísticas).</p>
+                    }
+                    @if (s.Estado == "Abierta")
+                    {
+                        @if (Model.Consenso)
+                        {
+                            <p class="text-success small text-center fw-semibold mb-0 mt-2"><i class="bi bi-check-circle-fill me-1"></i>Consenso: todos votaron igual.</p>
+                        }
+                        else if (Model.SugerirOtraRonda)
+                        {
+                            <p class="text-warning-emphasis small text-center fw-semibold mb-0 mt-2"><i class="bi bi-exclamation-triangle-fill me-1"></i>Los votos están muy separados; se sugiere otra ronda.</p>
+                        }
+                    }
+                }
+            </div>
+        }
+
+        @if (Model.Historial.Any())
+        {
+            <div class="card-custom p-3 mt-4">
+                <h2 class="h6 fw-bold mb-3">Historial de rondas anteriores</h2>
+                @foreach (var r in Model.Historial)
+                {
+                    <div class="border rounded p-2 mb-2">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <span class="fw-semibold small">Ronda @r.Ronda</span>
+                            @if (r.Consenso)
+                            {
+                                <span class="badge bg-success-subtle text-success">Consenso</span>
+                            }
+                            else if (r.SugerirOtraRonda)
+                            {
+                                <span class="badge bg-warning-subtle text-warning-emphasis">Votos separados</span>
+                            }
+                        </div>
+                        <ul class="list-unstyled mb-1">
+                            @foreach (var v in r.Votos)
+                            {
+                                <li class="d-flex justify-content-between small">
+                                    <span>@v.NombreCompleto</span>
+                                    <span class="fw-bold">@v.Valor</span>
+                                </li>
+                            }
+                        </ul>
+                        <div class="small text-muted">
+                            Mínimo @(r.Minimo?.ToString() ?? "—") &middot; Máximo @(r.Maximo?.ToString() ?? "—") &middot; Promedio @(r.Promedio?.ToString() ?? "—")
+                        </div>
+                    </div>
+                }
+            </div>
+        }
+    </div>
+
+    @if (puedeModerar && abierta)
+    {
+        <div class="col-12 col-lg-5">
+            <div class="card-custom p-3 mb-4">
+                <h2 class="h6 fw-bold mb-3">Moderación</h2>
+                @if (!s.Revelada)
+                {
+                    <form asp-action="Revelar" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@s.IdSesionPoker" />
+                        <button type="submit" class="btn btn-primary w-100 mb-2">
+                            <i class="bi bi-eye me-1"></i>Revelar votos
+                        </button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-action="NuevaRonda" method="post" class="mb-3">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@s.IdSesionPoker" />
+                        <button type="submit" class="btn btn-outline-secondary w-100">
+                            <i class="bi bi-arrow-repeat me-1"></i>Abrir nueva ronda
+                        </button>
+                    </form>
+
+                    <hr />
+                    <h3 class="h6 fw-bold mb-2">Cerrar con estimación final</h3>
+                    <form asp-action="Cerrar" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="id" value="@s.IdSesionPoker" />
+                        <div class="d-flex gap-2 mb-2">
+                            <select name="estimacionFinal" class="form-select form-select-sm">
+                                @foreach (var c in new[] { "0", "1", "2", "3", "5", "8", "13", "21" })
+                                {
+                                    <option value="@c" selected="@(Model.Promedio.HasValue && Math.Round(Model.Promedio.Value) == double.Parse(c))">@c</option>
+                                }
+                            </select>
+                        </div>
+                        <div class="mb-2">
+                            <label class="form-label small">Nota (justificación del acuerdo, obligatoria)</label>
+                            <textarea name="nota" class="form-control form-control-sm" rows="2" maxlength="500" required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-success w-100">
+                            <i class="bi bi-check-circle me-1"></i>Cerrar
+                        </button>
+                    </form>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (abierta && !s.Revelada)
+{
+    <script>
+        // Entrega final: actualización automática cada 5s mientras la ronda esté abierta
+        // (sin SignalR), para ver quién ha votado sin tener que recargar a mano.
+        setTimeout(function () { location.reload(); }, 5000);
+    </script>
+}

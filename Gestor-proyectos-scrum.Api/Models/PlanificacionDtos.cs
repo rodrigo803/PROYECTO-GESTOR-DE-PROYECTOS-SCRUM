@@ -16,6 +16,8 @@ public class SprintOpcionDto
     public int IdSprint { get; set; }
     public string Nombre { get; set; } = string.Empty;
     public string Estado { get; set; } = string.Empty;
+    public DateTime FechaInicio { get; set; }
+    public DateTime FechaFin { get; set; }
 }
 
 public class SprintPlanificacionInfoDto
@@ -83,6 +85,11 @@ public class ComprometerRequest
 public class RechazarHistoriaRequest
 {
     public string Comentario { get; set; } = string.Empty;
+}
+
+public class AceptarHistoriaRequest
+{
+    public string? Comentario { get; set; }
 }
 
 public class ReplanificarRequest

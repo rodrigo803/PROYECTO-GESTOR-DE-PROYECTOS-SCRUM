@@ -7,17 +7,23 @@ namespace Gestor_proyectos_scrum.Api.Endpoints;
 
 public static class SprintsEndpoints
 {
+    private static readonly string[] RolesGestion = { RolNombres.ScrumMaster };
+    private static readonly string[] RolesLectura = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
+
     public static void MapSprintsEndpoints(this IEndpointRouteBuilder app)
     {
         var group = app.MapGroup("/api/sprints").WithTags("HU-05 Sprints");
 
-        // GET /api/sprints/proyectos
-        group.MapGet("/proyectos", async (ConexionDbApi db) =>
+        // GET /api/sprints/proyectos (solo los proyectos donde el usuario es miembro)
+        group.MapGet("/proyectos", async (HttpContext httpContext, ConexionDbApi db) =>
         {
+            var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
             using var conexion = await db.CrearConexionAbiertaAsync();
             var proyectos = await conexion.QueryAsync<ProyectoResumenDto>(@"
                 SELECT IdProyecto, Codigo, Nombre, FechaInicio, FechaFin, Estado
-                FROM Proyectos
+                FROM Proyectos p
+                WHERE EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = p.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)
                 ORDER BY
                     CASE Estado
                         WHEN 'Activo' THEN 1
@@ -25,14 +31,17 @@ public static class SprintsEndpoints
                         WHEN 'En pausa' THEN 3
                         ELSE 4
                     END,
-                    Codigo ASC;");
+                    Codigo ASC;",
+                new { IdUsuarioActual = idUsuarioActual });
             return Results.Ok(proyectos);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // GET /api/sprints?idProyecto=&estado=&buscar=
-        group.MapGet("/", async (int? idProyecto, string? estado, string? buscar, ConexionDbApi db) =>
+        // GET /api/sprints?idProyecto=&estado=&buscar= (solo de los proyectos donde el usuario es miembro)
+        group.MapGet("/", async (int? idProyecto, string? estado, string? buscar, HttpContext httpContext, ConexionDbApi db) =>
         {
+            var idUsuarioActual = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
             using var conexion = await db.CrearConexionAbiertaAsync();
 
             var sql = @"
@@ -76,9 +85,10 @@ public static class SprintsEndpoints
                     INNER JOIN HistoriasUsuario h ON h.IdHistoria = sh.IdHistoria
                     GROUP BY sh.IdSprint
                 ) sh_res ON sh_res.IdSprint = s.IdSprint
-                WHERE 1 = 1";
+                WHERE EXISTS (SELECT 1 FROM ProyectoMiembros pmv WHERE pmv.IdProyecto = s.IdProyecto AND pmv.IdUsuario = @IdUsuarioActual)";
 
             var parametros = new DynamicParameters();
+            parametros.Add("IdUsuarioActual", idUsuarioActual);
 
             if (idProyecto.HasValue && idProyecto.Value > 0)
             {
@@ -111,12 +121,24 @@ public static class SprintsEndpoints
             var sprints = await conexion.QueryAsync<SprintDto>(sql, parametros);
             return Results.Ok(sprints);
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // GET /api/sprints/{id:int}
-        group.MapGet("/{id:int}", async (int id, ConexionDbApi db) =>
+        // GET /api/sprints/{id:int} (solo si el usuario es miembro del proyecto del Sprint)
+        group.MapGet("/{id:int}", async (int id, HttpContext httpContext, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            var idProyectoSprint = await conexion.ExecuteScalarAsync<int?>(
+                "SELECT IdProyecto FROM Sprints WHERE IdSprint = @IdSprint;", new { IdSprint = id });
+            if (idProyectoSprint is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el Sprint con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyectoSprint.Value, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             const string sqlSprint = @"
                 SELECT
@@ -201,22 +223,30 @@ public static class SprintsEndpoints
                 Historias = historias
             });
         })
-        .RequireRoles();
+        .RequireRoles(RolesLectura);
 
-        // POST /api/sprints (Requiere rol: Scrum Master, Administrador)
+        // POST /api/sprints (Requiere rol: Scrum Master)
+        // Fase 3: la capacidad del Sprint ya no la escribe el usuario; se calcula aquí mismo
+        // como la suma de CapacidadPuntosSprint de los Desarrolladores del proyecto (nunca se confía
+        // en un CapacidadPuntos que venga del cliente).
         group.MapPost("/", async (
             CrearSprintRequest req,
             HttpContext httpContext,
             ConexionDbApi db,
             AuditoriaService auditoria) =>
         {
-            var errorBase = ValidarCamposSprint(req.Nombre, req.Objetivo, req.FechaInicio, req.FechaFin, req.CapacidadPuntos);
+            var errorBase = ValidarCamposSprintSinCapacidad(req.Nombre, req.Objetivo, req.FechaInicio, req.FechaFin);
             if (errorBase is not null)
             {
                 return Results.BadRequest(new ApiErrorResponse(errorBase));
             }
 
             using var conexion = await db.CrearConexionAbiertaAsync();
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, req.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
 
             var proyecto = await conexion.QueryFirstOrDefaultAsync<ProyectoResumenDto>(
                 "SELECT IdProyecto, Codigo, Nombre, FechaInicio, FechaFin, Estado FROM Proyectos WHERE IdProyecto = @IdProyecto;",
@@ -238,6 +268,14 @@ public static class SprintsEndpoints
                     $"Las fechas del Sprint ({req.FechaInicio:yyyy-MM-dd} a {req.FechaFin:yyyy-MM-dd}) deben estar dentro de la vigencia del proyecto {proyecto.Codigo} ({proyecto.FechaInicio:yyyy-MM-dd} a {proyecto.FechaFin:yyyy-MM-dd})."));
             }
 
+            var capacidad = await CapacidadHelper.ObtenerCapacidadAsync(conexion, req.IdProyecto);
+            if (capacidad.CapacidadTotal <= 0)
+            {
+                return Results.BadRequest(new ApiErrorResponse(
+                    $"No se puede crear el Sprint: el proyecto {proyecto.Codigo} no tiene desarrolladores con capacidad de Sprint definida. " +
+                    "Asigna la capacidad de cada desarrollador en el detalle del proyecto antes de crear un Sprint."));
+            }
+
             const string insertSql = @"
                 INSERT INTO Sprints (IdProyecto, Nombre, Objetivo, FechaInicio, FechaFin, CapacidadPuntos, Estado)
                 VALUES (@IdProyecto, @Nombre, @Objetivo, @FechaInicio, @FechaFin, @CapacidadPuntos, 'Planificado');
@@ -250,7 +288,7 @@ public static class SprintsEndpoints
                 Objetivo = req.Objetivo.Trim(),
                 FechaInicio = req.FechaInicio.Date,
                 FechaFin = req.FechaFin.Date,
-                req.CapacidadPuntos
+                CapacidadPuntos = capacidad.CapacidadTotal
             });
 
             var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
@@ -260,13 +298,13 @@ public static class SprintsEndpoints
                 "Crear",
                 "Sprints",
                 nuevoId,
-                $"Sprint '{req.Nombre.Trim()}' creado en estado Planificado para el proyecto {proyecto.Codigo}.");
+                $"Sprint '{req.Nombre.Trim()}' creado en estado Planificado para el proyecto {proyecto.Codigo} con capacidad automática de {capacidad.CapacidadTotal} pts.");
 
             return Results.Created($"/api/sprints/{nuevoId}", new ApiMessageResponse("Sprint creado correctamente en estado Planificado.", nuevoId));
         })
-        .RequireRoles("Scrum Master", "Administrador");
+        .RequireRoles(RolesGestion);
 
-        // PUT /api/sprints/{id:int} (Requiere rol: Scrum Master, Administrador)
+        // PUT /api/sprints/{id:int} (Requiere rol: Scrum Master)
         group.MapPut("/{id:int}", async (
             int id,
             ActualizarSprintRequest req,
@@ -294,6 +332,11 @@ public static class SprintsEndpoints
             if (sprintActual is null)
             {
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el Sprint con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, sprintActual.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
             if (string.Equals(sprintActual.Estado, "Cerrado", StringComparison.OrdinalIgnoreCase))
@@ -336,9 +379,9 @@ public static class SprintsEndpoints
 
             return Results.Ok(new ApiMessageResponse("Sprint actualizado correctamente.", id));
         })
-        .RequireRoles("Scrum Master", "Administrador");
+        .RequireRoles(RolesGestion);
 
-        // PATCH /api/sprints/{id:int}/estado (Requiere rol: Scrum Master, Administrador)
+        // PATCH /api/sprints/{id:int}/estado (Requiere rol: Scrum Master)
         group.MapPatch("/{id:int}/estado", async (
             int id,
             CambiarEstadoSprintRequest req,
@@ -370,6 +413,12 @@ public static class SprintsEndpoints
             {
                 await transaccion.RollbackAsync();
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el Sprint con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, sprint.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext), transaccion))
+            {
+                await transaccion.RollbackAsync();
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
             var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
@@ -422,10 +471,6 @@ public static class SprintsEndpoints
             if (string.Equals(sprint.Estado, "Activo", StringComparison.OrdinalIgnoreCase) &&
                 string.Equals(nuevoEstado, "Cerrado", StringComparison.OrdinalIgnoreCase))
             {
-                var destinoIncompletas = string.Equals(req.DestinoIncompletas?.Trim(), "Replanificada", StringComparison.OrdinalIgnoreCase)
-                    ? "Replanificada"
-                    : "Devuelta";
-
                 var historiasSprint = (await conexion.QueryAsync<HistoriaCierreEvaluacionRow>(@"
                     SELECT
                         sh.IdSprintHistoria,
@@ -442,8 +487,7 @@ public static class SprintsEndpoints
 
                 var idsSprintHistoriaTerminadas = new List<int>();
                 var idsHistoriaTerminadas = new List<int>();
-                var idsSprintHistoriaIncompletas = new List<int>();
-                var idsHistoriaIncompletas = new List<int>();
+                var cantidadIncompletas = 0;
 
                 foreach (var h in historiasSprint)
                 {
@@ -454,8 +498,7 @@ public static class SprintsEndpoints
                     }
                     else
                     {
-                        idsSprintHistoriaIncompletas.Add(h.IdSprintHistoria);
-                        idsHistoriaIncompletas.Add(h.IdHistoria);
+                        cantidadIncompletas++;
                     }
                 }
 
@@ -476,29 +519,16 @@ public static class SprintsEndpoints
                         transaction: transaccion);
                 }
 
-                if (idsSprintHistoriaIncompletas.Count > 0)
-                {
-                    await conexion.ExecuteAsync(@"
-                        UPDATE SprintHistorias
-                        SET Resultado = @Destino
-                        WHERE IdSprintHistoria IN @Ids;",
-                        new { Destino = destinoIncompletas, Ids = idsSprintHistoriaIncompletas },
-                        transaction: transaccion);
-
-                    await conexion.ExecuteAsync(@"
-                        UPDATE HistoriasUsuario
-                        SET Estado = 'Lista'
-                        WHERE IdHistoria IN @Ids;",
-                        new { Ids = idsHistoriaIncompletas },
-                        transaction: transaccion);
-                }
+                // Fase 6: las historias incompletas se quedan "Comprometida" en este Sprint ya Cerrado,
+                // con sus tareas sin finalizar intactas; el SM decide después, en Planificación
+                // ("Historias no terminadas"), si las traslada a otro Sprint o las regresa al Backlog.
 
                 await conexion.ExecuteAsync(
                     "UPDATE Sprints SET Estado = 'Cerrado' WHERE IdSprint = @IdSprint;",
                     new { IdSprint = id },
                     transaction: transaccion);
 
-                var resumenCierre = $"Sprint '{sprint.Nombre}' ({sprint.ProyectoCodigo}) cerrado. Historias terminadas: {idsHistoriaTerminadas.Count}. Historias incompletas ({destinoIncompletas} al Product Backlog en estado Lista): {idsHistoriaIncompletas.Count}.";
+                var resumenCierre = $"Sprint '{sprint.Nombre}' ({sprint.ProyectoCodigo}) cerrado. Historias terminadas: {idsHistoriaTerminadas.Count}. Historias incompletas pendientes de decisión en Planificación: {cantidadIncompletas}.";
 
                 await auditoria.RegistrarAsync(
                     conexion,
@@ -517,9 +547,9 @@ public static class SprintsEndpoints
             return Results.BadRequest(new ApiErrorResponse(
                 $"Transición de estado no permitida: no se puede pasar de '{sprint.Estado}' a '{nuevoEstado}'. Solo se permite Planificado -> Activo y Activo -> Cerrado."));
         })
-        .RequireRoles("Scrum Master", "Administrador");
+        .RequireRoles(RolesGestion);
 
-        // DELETE /api/sprints/{id:int} (Requiere rol: Scrum Master, Administrador)
+        // DELETE /api/sprints/{id:int} (Requiere rol: Scrum Master)
         group.MapDelete("/{id:int}", async (
             int id,
             HttpContext httpContext,
@@ -529,7 +559,7 @@ public static class SprintsEndpoints
             using var conexion = await db.CrearConexionAbiertaAsync();
 
             var sprint = await conexion.QueryFirstOrDefaultAsync<SprintDto>(@"
-                SELECT s.IdSprint, s.Nombre, s.Estado, p.Codigo AS ProyectoCodigo
+                SELECT s.IdSprint, s.IdProyecto, s.Nombre, s.Estado, p.Codigo AS ProyectoCodigo
                 FROM Sprints s
                 INNER JOIN Proyectos p ON p.IdProyecto = s.IdProyecto
                 WHERE s.IdSprint = @IdSprint;",
@@ -538,6 +568,11 @@ public static class SprintsEndpoints
             if (sprint is null)
             {
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el Sprint con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, sprint.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
             if (!string.Equals(sprint.Estado, "Planificado", StringComparison.OrdinalIgnoreCase))
@@ -579,15 +614,17 @@ public static class SprintsEndpoints
 
             return Results.Ok(new ApiMessageResponse($"Sprint '{sprint.Nombre}' eliminado correctamente.", id));
         })
-        .RequireRoles("Scrum Master", "Administrador");
+        .RequireRoles(RolesGestion);
     }
 
-    private static string? ValidarCamposSprint(
+    /// <summary>Validaciones comunes de nombre/objetivo/fechas. La capacidad ya no se valida aquí
+    /// al crear (Fase 3: se calcula en el servidor); al editar sigue siendo manual, ver
+    /// <see cref="ValidarCamposSprint"/>.</summary>
+    private static string? ValidarCamposSprintSinCapacidad(
         string? nombre,
         string? objetivo,
         DateTime fechaInicio,
-        DateTime fechaFin,
-        int capacidadPuntos)
+        DateTime fechaFin)
     {
         if (string.IsNullOrWhiteSpace(nombre) || nombre.Trim().Length > 60)
         {
@@ -599,14 +636,30 @@ public static class SprintsEndpoints
             return "El objetivo del Sprint es obligatorio y no debe superar los 300 caracteres.";
         }
 
-        if (capacidadPuntos <= 0)
-        {
-            return "La capacidad en puntos del Sprint debe ser mayor que cero.";
-        }
-
         if (fechaInicio.Date >= fechaFin.Date)
         {
             return "La fecha de inicio debe ser estrictamente anterior a la fecha de finalización.";
+        }
+
+        return null;
+    }
+
+    private static string? ValidarCamposSprint(
+        string? nombre,
+        string? objetivo,
+        DateTime fechaInicio,
+        DateTime fechaFin,
+        int capacidadPuntos)
+    {
+        var errorBase = ValidarCamposSprintSinCapacidad(nombre, objetivo, fechaInicio, fechaFin);
+        if (errorBase is not null)
+        {
+            return errorBase;
+        }
+
+        if (capacidadPuntos <= 0)
+        {
+            return "La capacidad en puntos del Sprint debe ser mayor que cero.";
         }
 
         return null;

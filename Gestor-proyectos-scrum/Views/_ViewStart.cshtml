@@ -1,3 +1,5 @@
 ﻿@{
-    Layout = "_Layout";
+    // Entrega final: el Desarrollador siempre ve _LayoutCliente, incluso en pantallas sin vista
+    // "Cliente" propia (Reuniones, Planning Poker, Acceso/Denegado), que comparte con PO/SM.
+    Layout = User.IsInRole("Desarrollador") ? "_LayoutCliente" : "_Layout";
 }

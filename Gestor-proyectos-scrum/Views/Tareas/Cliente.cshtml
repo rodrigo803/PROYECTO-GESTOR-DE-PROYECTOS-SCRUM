@@ -90,20 +90,25 @@
                                 <td><strong class="text-primary">@t.PorcentajeAvance%</strong></td>
                                 <td class="text-muted">@t.FechaEntregaEstimada.ToString("dd/MM/yyyy")</td>
                                 <td class="text-end">
-                                    @if (!string.Equals(sprint.SprintEstado, "Cerrado", StringComparison.OrdinalIgnoreCase) && t.Estado != "Finalizado")
-                                    {
-                                        <button type="button"
-                                                class="btn btn-sm btn-primary"
-                                                data-bs-toggle="modal"
-                                                data-bs-target="#modalRegistrarAvanceCliente"
-                                                data-id="@t.IdTarea"
-                                                data-titulo="@t.Titulo"
-                                                data-pct="@t.PorcentajeAvance"
-                                                data-estado="@t.Estado"
-                                                onclick="prepararModalCheckpointCliente(this)">
-                                            <i class="bi bi-graph-up-arrow"></i> Registrar avance
-                                        </button>
-                                    }
+                                    <div class="d-flex justify-content-end gap-1 flex-wrap">
+                                        <a asp-action="DetalleCliente" asp-route-id="@t.IdTarea" class="btn btn-sm btn-outline-secondary">
+                                            <i class="bi bi-list-check"></i> Detalle
+                                        </a>
+                                        @if (!string.Equals(sprint.SprintEstado, "Cerrado", StringComparison.OrdinalIgnoreCase) && t.Estado != "Finalizado")
+                                        {
+                                            <button type="button"
+                                                    class="btn btn-sm btn-primary"
+                                                    data-bs-toggle="modal"
+                                                    data-bs-target="#modalRegistrarAvanceCliente"
+                                                    data-id="@t.IdTarea"
+                                                    data-titulo="@t.Titulo"
+                                                    data-pct="@t.PorcentajeAvance"
+                                                    data-estado="@t.Estado"
+                                                    onclick="prepararModalCheckpointCliente(this)">
+                                                <i class="bi bi-graph-up-arrow"></i> Registrar avance
+                                            </button>
+                                        }
+                                    </div>
                                 </td>
                             </tr>
                         }
@@ -137,20 +142,25 @@
                                 @if (t.Bloqueada) { <span class="badge badge-bloqueada">Bloqueada</span> }
                             </div>
                         }
-                        @if (!string.Equals(sprint.SprintEstado, "Cerrado", StringComparison.OrdinalIgnoreCase) && t.Estado != "Finalizado")
-                        {
-                            <button type="button"
-                                    class="btn btn-sm btn-primary w-100 mt-3"
-                                    data-bs-toggle="modal"
-                                    data-bs-target="#modalRegistrarAvanceCliente"
-                                    data-id="@t.IdTarea"
-                                    data-titulo="@t.Titulo"
-                                    data-pct="@t.PorcentajeAvance"
-                                    data-estado="@t.Estado"
-                                    onclick="prepararModalCheckpointCliente(this)">
-                                <i class="bi bi-graph-up-arrow"></i> Registrar avance
-                            </button>
-                        }
+                        <div class="d-flex gap-2 mt-3">
+                            <a asp-action="DetalleCliente" asp-route-id="@t.IdTarea" class="btn btn-sm btn-outline-secondary flex-fill">
+                                <i class="bi bi-list-check"></i> Detalle
+                            </a>
+                            @if (!string.Equals(sprint.SprintEstado, "Cerrado", StringComparison.OrdinalIgnoreCase) && t.Estado != "Finalizado")
+                            {
+                                <button type="button"
+                                        class="btn btn-sm btn-primary flex-fill"
+                                        data-bs-toggle="modal"
+                                        data-bs-target="#modalRegistrarAvanceCliente"
+                                        data-id="@t.IdTarea"
+                                        data-titulo="@t.Titulo"
+                                        data-pct="@t.PorcentajeAvance"
+                                        data-estado="@t.Estado"
+                                        onclick="prepararModalCheckpointCliente(this)">
+                                    <i class="bi bi-graph-up-arrow"></i> Avance
+                                </button>
+                            }
+                        </div>
                     </div>
                 }
             </div>

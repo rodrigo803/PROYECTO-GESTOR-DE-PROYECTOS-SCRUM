@@ -49,13 +49,24 @@ public class PerfilActivoViewModel
     public bool EsAdministrador => string.Equals(Rol, "Administrador", StringComparison.OrdinalIgnoreCase);
     public bool EsProductOwner => string.Equals(Rol, "Product Owner", StringComparison.OrdinalIgnoreCase);
     public bool EsScrumMaster => string.Equals(Rol, "Scrum Master", StringComparison.OrdinalIgnoreCase);
-    public bool EsMiembroEquipo => string.Equals(Rol, "Miembro del Equipo", StringComparison.OrdinalIgnoreCase);
+    public bool EsDesarrollador => string.Equals(Rol, "Desarrollador", StringComparison.OrdinalIgnoreCase);
 
-    // Sprints y Tareas: Admin y SM gestionan (crean/editan/asignan/aprueban/eliminan); PO solo ve.
-    public bool PuedeGestionarSprints => EsAdministrador || EsScrumMaster;
-    public bool PuedeGestionarTareas => EsAdministrador || EsScrumMaster;
-    public bool PuedeAprobarTareas => EsAdministrador || EsScrumMaster;
-    public bool PuedeEliminarTareas => EsAdministrador || EsScrumMaster;
+    // Sprints y Tareas: el Scrum Master gestiona (crea/edita/asigna/aprueba/elimina); PO solo ve.
+    public bool PuedeGestionarSprints => EsScrumMaster;
+    public bool PuedeGestionarTareas => EsScrumMaster;
+    public bool PuedeAprobarTareas => EsScrumMaster;
+    public bool PuedeEliminarTareas => EsScrumMaster;
+
+    // Fase 4a: Impedimentos. El Scrum Master prioriza/asigna/resuelve; PO solo ve.
+    public bool PuedeGestionarImpedimentos => EsScrumMaster;
+
+    // Fase 5a: Reuniones. PO y SM gestionan; solo el PO aprueba/rechaza criterios en Refinamiento.
+    public bool PuedeGestionarReuniones => EsProductOwner || EsScrumMaster;
+    public bool PuedeAprobarCriterios => EsProductOwner;
+
+    // Entrega final: Planning Poker. Solo el SM abre/modera; solo el Desarrollador vota (el PO solo ve).
+    public bool PuedeModerarPlanningPoker => EsScrumMaster;
+    public bool PuedeVotarPlanningPoker => EsDesarrollador;
 }
 
 // =========================================================================
@@ -326,10 +337,13 @@ public class CrearSprintViewModel
     [Display(Name = "Fecha de Finalización")]
     public DateTime FechaFin { get; set; } = DateTime.Today.AddDays(14);
 
-    [Required(ErrorMessage = "La capacidad en puntos es obligatoria.")]
-    [Range(1, 1000, ErrorMessage = "La capacidad en puntos debe ser mayor que 0.")]
-    [Display(Name = "Capacidad Estimada (Story Points)")]
-    public int CapacidadPuntos { get; set; } = 30;
+    /// <summary>Fase 3: ya no la escribe el usuario; se calcula en el servidor como la suma de
+    /// CapacidadPuntosSprint de los desarrolladores del proyecto. Se muestra en la vista, de solo lectura.</summary>
+    public int CapacidadCalculada { get; set; }
+
+    public List<CapacidadDesarrolladorItem> DesgloseCapacidad { get; set; } = new();
+
+    public bool TieneCapacidad => CapacidadCalculada > 0;
 
     public List<ProyectoItemViewModel> ProyectosDisponibles { get; set; } = new();
 }
@@ -751,6 +765,9 @@ public class TareaDetailsViewModel
     public List<AvanceTareaItemViewModel> Avances { get; set; } = new();
     public List<AprobacionTareaItemViewModel> Aprobaciones { get; set; } = new();
     public List<ImpedimentoResumenViewModel> ImpedimentosSprint { get; set; } = new();
+
+    /// <summary>Fase 7: microtareas del Desarrollador responsable, de solo lectura en esta vista administrativa.</summary>
+    public MicrotareasTareaItem Microtareas { get; set; } = new();
 
     public RegistrarCheckpointViewModel NuevoCheckpoint { get; set; } = new();
     public RegistrarAprobacionViewModel NuevaAprobacion { get; set; } = new();

@@ -3,7 +3,6 @@ namespace Gestor_proyectos_scrum.Models;
 /// <summary>ViewModel de pantalla para Planificacion/Cliente.</summary>
 public class PlanificacionClienteViewModel
 {
-    public List<ProyectoOpcion> Proyectos { get; set; } = new();
     public List<SprintOpcion> Sprints { get; set; } = new();
 
     public int? IdProyecto { get; set; }

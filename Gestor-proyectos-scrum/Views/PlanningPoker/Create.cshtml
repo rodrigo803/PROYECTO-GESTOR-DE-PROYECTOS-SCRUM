@@ -1,0 +1,62 @@
+@model Gestor_proyectos_scrum.Models.AbrirSesionPokerViewModel
+@{
+    ViewData["Title"] = "Abrir Sesión de Planning Poker";
+}
+
+<div class="mb-4">
+    <nav aria-label="breadcrumb">
+        <ol class="breadcrumb mb-1 small text-muted">
+            <li class="breadcrumb-item"><a asp-controller="Home" asp-action="Index" class="text-decoration-none text-muted">Inicio</a></li>
+            <li class="breadcrumb-item"><a asp-action="Index" class="text-decoration-none text-muted">Planning Poker</a></li>
+            <li class="breadcrumb-item active text-primary fw-medium" aria-current="page">Abrir sesión</li>
+        </ol>
+    </nav>
+    <h1 class="page-title mb-0">Abrir Sesión de Planning Poker</h1>
+</div>
+
+<div class="card-custom p-4" style="max-width:640px">
+    @if (!Model.HistoriasElegibles.Any())
+    {
+        <p class="text-muted small mb-0">
+            No hay historias elegibles: deben tener todos sus criterios de aceptación Aprobados
+            (en una reunión de Refinamiento) y no tener ya una sesión Abierta.
+        </p>
+    }
+    else
+    {
+        <form asp-action="Create" method="post">
+            @Html.AntiForgeryToken()
+
+            <div class="mb-3">
+                <label asp-for="IdHistoria" class="form-label fw-semibold text-dark">Historia a estimar</label>
+                <span class="text-danger">*</span>
+                <select asp-for="IdHistoria" class="form-select">
+                    <option value="">Seleccione una historia...</option>
+                    @foreach (var h in Model.HistoriasElegibles)
+                    {
+                        <option value="@h.IdHistoria">@h.Codigo &mdash; @h.Quiero @(h.EstimacionActual is not null ? $"(actual: {h.EstimacionActual} pts)" : "")</option>
+                    }
+                </select>
+            </div>
+
+            <div class="mb-4">
+                <label asp-for="IdReunion" class="form-label fw-semibold text-dark">Reunión (opcional)</label>
+                <select asp-for="IdReunion" class="form-select">
+                    <option value="">Sin reunión asociada</option>
+                    @foreach (var r in Model.ReunionesDisponibles)
+                    {
+                        <option value="@r.IdReunion">@r.Tipo &mdash; @r.Fecha.ToString("dd/MM/yyyy")</option>
+                    }
+                </select>
+            </div>
+
+            <div class="d-flex justify-content-end gap-2">
+                <a asp-action="Index" class="btn btn-outline-secondary">Cancelar</a>
+                <button type="submit" class="btn btn-primary d-inline-flex align-items-center gap-2 px-4">
+                    <i class="bi bi-suit-spade"></i>
+                    <span>Abrir sesión</span>
+                </button>
+            </div>
+        </form>
+    }
+</div>
