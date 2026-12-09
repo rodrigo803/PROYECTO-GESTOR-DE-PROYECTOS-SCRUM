@@ -239,6 +239,71 @@ alter table Impedimentos
   add column LlevarAReunion boolean not null default false after FechaResolucion;
 
 -- =========================================================
+-- 14) Impedimentos: flujo de estados completo y comentarios con evidencia (Entrega final)
+-- =========================================================
+
+alter table SeguimientoImpedimentos
+  add column Evidencia varchar(300) null after Comentario;
+
+-- Se agrega 'Cancelado' al check de Impedimentos.Estado. Se busca el nombre del check existente
+-- por su contenido (no por nombre) porque se creó sin nombre explícito en la tabla original.
+SET @nombre_check := (
+    SELECT cc.CONSTRAINT_NAME
+    FROM information_schema.CHECK_CONSTRAINTS cc
+    JOIN information_schema.TABLE_CONSTRAINTS tc
+      ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+    WHERE cc.CONSTRAINT_SCHEMA = DATABASE()
+      AND tc.TABLE_NAME = 'Impedimentos'
+      AND cc.CHECK_CLAUSE LIKE '%Resuelto%' AND cc.CHECK_CLAUSE LIKE '%Abierto%'
+    LIMIT 1
+);
+SET @sql_drop := CONCAT('ALTER TABLE Impedimentos DROP CHECK ', @nombre_check, ';');
+PREPARE stmt FROM @sql_drop;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+alter table Impedimentos
+  add constraint ck_Impedimentos_Estado check (Estado in ('Abierto', 'En atención', 'Resuelto', 'Cancelado'));
+
+-- Se relaja ck_Impedimentos_ConResponsable: un impedimento Cancelado no necesita responsable asignado.
+SET @nombre_check := (
+    SELECT cc.CONSTRAINT_NAME
+    FROM information_schema.CHECK_CONSTRAINTS cc
+    JOIN information_schema.TABLE_CONSTRAINTS tc
+      ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+    WHERE cc.CONSTRAINT_SCHEMA = DATABASE()
+      AND tc.TABLE_NAME = 'Impedimentos'
+      AND cc.CHECK_CLAUSE LIKE '%IdResponsable%'
+    LIMIT 1
+);
+SET @sql_drop := CONCAT('ALTER TABLE Impedimentos DROP CHECK ', @nombre_check, ';');
+PREPARE stmt FROM @sql_drop;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+alter table Impedimentos
+  add constraint ck_Impedimentos_ConResponsable check (Estado in ('Abierto', 'Cancelado') or IdResponsable is not null);
+
+-- Se agrega 'Cancelado' al check de SeguimientoImpedimentos.EstadoNuevo.
+SET @nombre_check := (
+    SELECT cc.CONSTRAINT_NAME
+    FROM information_schema.CHECK_CONSTRAINTS cc
+    JOIN information_schema.TABLE_CONSTRAINTS tc
+      ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+    WHERE cc.CONSTRAINT_SCHEMA = DATABASE()
+      AND tc.TABLE_NAME = 'SeguimientoImpedimentos'
+      AND cc.CHECK_CLAUSE LIKE '%EstadoNuevo%'
+    LIMIT 1
+);
+SET @sql_drop := CONCAT('ALTER TABLE SeguimientoImpedimentos DROP CHECK ', @nombre_check, ';');
+PREPARE stmt FROM @sql_drop;
+EXECUTE stmt;
+DEALLOCATE PREPARE stmt;
+
+alter table SeguimientoImpedimentos
+  add constraint ck_SeguimientoImpedimentos_EstadoNuevo check (EstadoNuevo in ('Abierto', 'En atención', 'Resuelto', 'Cancelado'));
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.
