@@ -221,7 +221,7 @@
                         <span class="small text-uppercase fw-semibold" style="color: #a5b4fc; font-size: 0.72rem; letter-spacing: 0.06em;">
                             Iteración Analizada
                         </span>
-                        <span class="badge rounded-pill @(sprint.Estado == "Activo" ? "bg-success" : sprint.Estado == "Cerrado" ? "bg-secondary" : "bg-warning text-dark")" style="font-size: 0.7rem;">
+                        <span class="badge rounded-pill @(sprint.Estado == "Activo" ? "bg-success" : sprint.Estado == "Cerrado" ? "bg-secondary" : "bg-warning text-dark")" style="font-size: 0.75rem;">
                             @sprint.Estado
                         </span>
                     </div>
@@ -246,13 +246,13 @@
                         <div class="col-6">
                             <div class="p-2 rounded-3" style="background-color: rgba(255, 255, 255, 0.07);">
                                 <div class="fw-bold text-white small">@sprint.PuntosCompletados / @sprint.PuntosComprometidos pts</div>
-                                <div style="font-size: 0.7rem; color: #94a3b8;">Story Points</div>
+                                <div style="font-size: 0.75rem; color: #94a3b8;">Story Points</div>
                             </div>
                         </div>
                         <div class="col-6">
                             <div class="p-2 rounded-3" style="background-color: rgba(255, 255, 255, 0.07);">
                                 <div class="fw-bold text-white small">@sprint.TareasFinalizadas / @sprint.TotalTareas</div>
-                                <div style="font-size: 0.7rem; color: #94a3b8;">Tareas 100%</div>
+                                <div style="font-size: 0.75rem; color: #94a3b8;">Tareas 100%</div>
                             </div>
                         </div>
                     </div>
@@ -760,7 +760,7 @@ else
                         <div class="d-flex justify-content-between align-items-baseline mb-1">
                             <div>
                                 <span class="small fw-semibold text-dark">Avance Ponderado por Esfuerzo</span>
-                                <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.68rem;">vw_AvanceSprint</span>
+                                <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.75rem;">vw_AvanceSprint</span>
                             </div>
                             <span class="fs-5 fw-bold text-primary">@sprint.AvancePonderado.ToString("0.#")%</span>
                         </div>
@@ -1141,10 +1141,10 @@ else
                             <tr>
                                 <th>Código</th>
                                 <th>Historia de Usuario</th>
-                                <th>Prioridad</th>
-                                <th>Story Pts</th>
-                                <th>Tareas y Esfuerzo</th>
-                                <th>Horas (Real / Est.)</th>
+                                <th class="d-none d-lg-table-cell">Prioridad</th>
+                                <th class="d-none d-lg-table-cell">Story Pts</th>
+                                <th class="d-none d-lg-table-cell">Tareas y Esfuerzo</th>
+                                <th class="d-none d-lg-table-cell">Horas (Real / Est.)</th>
                                 <th style="min-width: 190px;">Avance Ponderado</th>
                                 <th>Resultado</th>
                             </tr>
@@ -1159,7 +1159,7 @@ else
                                     <td>
                                         <div class="fw-semibold text-dark">@h.Quiero</div>
                                     </td>
-                                    <td>
+                                    <td class="d-none d-lg-table-cell">
                                         @if (h.Prioridad == "Alta")
                                         {
                                             <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Alta</span>
@@ -1173,14 +1173,14 @@ else
                                             <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Baja</span>
                                         }
                                     </td>
-                                    <td>
+                                    <td class="d-none d-lg-table-cell">
                                         <span class="fw-bold text-dark">@h.Estimacion pts</span>
                                     </td>
-                                    <td>
+                                    <td class="d-none d-lg-table-cell">
                                         <div class="small fw-semibold text-dark">@h.TotalTareas tarea(s)</div>
                                         <small class="text-muted">@h.PuntosTotales pts esfuerzo</small>
                                     </td>
-                                    <td>
+                                    <td class="d-none d-lg-table-cell">
                                         <div class="small fw-semibold @(h.DesviacionHoras > 0 ? "text-danger" : "text-dark")">
                                             @h.HorasReales.ToString("0.#") / @h.HorasEstimadas.ToString("0.#") h
                                         </div>
@@ -1219,10 +1219,11 @@ else
                         </tbody>
                         <tfoot class="bg-light border-top">
                             <tr class="small fw-semibold">
-                                <td colspan="3" class="text-muted">Totales consolidados de @sprint.Nombre</td>
-                                <td class="text-dark">@sumaEstimacion pts</td>
-                                <td class="text-dark">@sumaTareas tarea(s) (@sumaEsfuerzo pts esf.)</td>
-                                <td class="text-dark">@sumaHorasReales.ToString("0.#") / @sumaHorasEst.ToString("0.#") h</td>
+                                <td colspan="3" class="text-muted d-none d-lg-table-cell">Totales consolidados de @sprint.Nombre</td>
+                                <td colspan="2" class="text-muted d-lg-none">Totales de @sprint.Nombre</td>
+                                <td class="text-dark d-none d-lg-table-cell">@sumaEstimacion pts</td>
+                                <td class="text-dark d-none d-lg-table-cell">@sumaTareas tarea(s) (@sumaEsfuerzo pts esf.)</td>
+                                <td class="text-dark d-none d-lg-table-cell">@sumaHorasReales.ToString("0.#") / @sumaHorasEst.ToString("0.#") h</td>
                                 <td class="text-primary">Global: @sprint.AvancePonderado.ToString("0.#")% (Simple: @sprint.AvanceSimple.ToString("0.#")%)</td>
                                 <td class="text-success">@sprint.HistoriasTerminadas / @sprint.TotalHistorias fin.</td>
                             </tr>
@@ -1307,10 +1308,10 @@ else
                         <thead>
                             <tr>
                                 <th>Tarea</th>
-                                <th>Responsable</th>
+                                <th class="d-none d-lg-table-cell">Responsable</th>
                                 <th>Estado</th>
-                                <th>% Avance</th>
-                                <th>Último Movimiento</th>
+                                <th class="d-none d-lg-table-cell">% Avance</th>
+                                <th class="d-none d-lg-table-cell">Último Movimiento</th>
                                 <th>Señales de Riesgo</th>
                                 <th class="text-end">Acción</th>
                             </tr>
@@ -1328,7 +1329,7 @@ else
                                             <span class="fw-semibold text-dark">@t.Titulo</span>
                                         </div>
                                     </td>
-                                    <td class="small text-muted">
+                                    <td class="small text-muted d-none d-lg-table-cell">
                                         @(string.IsNullOrWhiteSpace(t.ResponsableNombre) ? "Sin asignar" : t.ResponsableNombre)
                                     </td>
                                     <td>
@@ -1337,7 +1338,7 @@ else
                                             <span>@t.Estado</span>
                                         </span>
                                     </td>
-                                    <td>
+                                    <td class="d-none d-lg-table-cell">
                                         <div class="d-flex align-items-center gap-2" style="min-width: 110px;">
                                             <div class="progress-thin flex-grow-1">
                                                 <div class="progress-bar bg-primary" style="width: @(t.PorcentajeAvance)%; height: 100%;"></div>
@@ -1345,7 +1346,7 @@ else
                                             <span class="small fw-semibold text-dark">@t.PorcentajeAvance%</span>
                                         </div>
                                     </td>
-                                    <td class="small text-muted">
+                                    <td class="small text-muted d-none d-lg-table-cell">
                                         @t.UltimoMovimiento.ToString("dd/MM/yyyy HH:mm")
                                     </td>
                                     <td>
