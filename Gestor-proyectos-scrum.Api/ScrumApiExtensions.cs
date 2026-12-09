@@ -100,6 +100,7 @@ public static class ScrumApiExtensions
         app.MapAvanceEndpoints();
         app.MapMicrotareasEndpoints();
         app.MapAlertasEndpoints();
+        app.MapDashboardEndpoints();
 
         return app;
     }
