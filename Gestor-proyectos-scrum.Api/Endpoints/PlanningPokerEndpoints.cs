@@ -6,11 +6,12 @@ using MySqlConnector;
 
 namespace Gestor_proyectos_scrum.Api.Endpoints;
 
-/// <summary>Fase 5b: Planning Poker, sin tiempo real (cada quien recarga para ver avances).
-/// El Product Owner o el Scrum Master abren la sesión y moderan (revelar, nueva ronda, cerrar
-/// con la estimación final); votan los Desarrolladores y el Scrum Master (el PO solo modera).
-/// El valor "?" de la carta se guarda como el entero 99 (fuera del rango de las cartas numéricas,
-/// que van de 0 a 21) para no tocar el check de VotosPlanningPoker.Valor &gt;= 0.</summary>
+/// <summary>Fase 5b (con ampliación en la Entrega final): Planning Poker, sin tiempo real
+/// (polling en el cliente). El Scrum Master abre la sesión y modera (revelar, nueva ronda,
+/// cerrar con la estimación final y una nota obligatoria); votan solo los Desarrolladores;
+/// el Product Owner únicamente ve. El valor "?" de la carta se guarda como el entero 99
+/// (fuera del rango de las cartas numéricas, que van de 0 a 21) para no tocar el check de
+/// VotosPlanningPoker.Valor &gt;= 0.</summary>
 public static class PlanningPokerEndpoints
 {
     private const int ValorDesconocido = 99;
@@ -21,14 +22,14 @@ public static class PlanningPokerEndpoints
     private static readonly int[] CartasNumericasValidas = { 0, 1, 2, 3, 5, 8, 13, 21 };
 
     private static readonly string[] RolesVer = { RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador };
-    private static readonly string[] RolesModerar = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
-    private static readonly string[] RolesVotar = { RolNombres.ScrumMaster, RolNombres.Desarrollador };
+    private static readonly string[] RolesModerar = { RolNombres.ScrumMaster };
+    private static readonly string[] RolesVotar = { RolNombres.Desarrollador };
 
     private const string SqlSesionBase = @"
         SELECT sp.IdSesionPoker, sp.IdHistoria, h.Codigo AS HistoriaCodigo, h.Quiero AS HistoriaQuiero,
                h.IdProyecto, p.Codigo AS ProyectoCodigo,
                sp.IdModerador, CONCAT(um.Nombre, ' ', um.Apellidos) AS ModeradorNombre,
-               sp.IdReunion, sp.Estado, sp.RondaActual, sp.Revelada, sp.EstimacionFinal, sp.FechaInicio, sp.FechaCierre
+               sp.IdReunion, sp.Estado, sp.RondaActual, sp.Revelada, sp.EstimacionFinal, sp.Nota, sp.FechaInicio, sp.FechaCierre
         FROM SesionesPlanningPoker sp
         INNER JOIN HistoriasUsuario h ON h.IdHistoria = sp.IdHistoria
         INNER JOIN Proyectos p ON p.IdProyecto = h.IdProyecto
@@ -38,8 +39,9 @@ public static class PlanningPokerEndpoints
     {
         var group = app.MapGroup("/api/planning-poker").WithTags("Fase 5b Planning Poker");
 
-        // GET /api/planning-poker?idProyecto=&estado=
-        group.MapGet("/", async (int idProyecto, string? estado, HttpContext ctx, ConexionDbApi db) =>
+        // GET /api/planning-poker?idProyecto=&estado=&idHistoria=&idReunion= (los dos últimos para
+        // consultar el acta de Planning Poker desde la historia o desde la reunión vinculada)
+        group.MapGet("/", async (int idProyecto, string? estado, int? idHistoria, int? idReunion, HttpContext ctx, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
 
@@ -61,6 +63,18 @@ public static class PlanningPokerEndpoints
             {
                 sql += " AND sp.Estado = @Estado";
                 parametros.Add("Estado", estado.Trim());
+            }
+
+            if (idHistoria.HasValue && idHistoria > 0)
+            {
+                sql += " AND sp.IdHistoria = @IdHistoria";
+                parametros.Add("IdHistoria", idHistoria.Value);
+            }
+
+            if (idReunion.HasValue && idReunion > 0)
+            {
+                sql += " AND sp.IdReunion = @IdReunion";
+                parametros.Add("IdReunion", idReunion.Value);
             }
 
             sql += " ORDER BY CASE WHEN sp.Estado = 'Abierta' THEN 0 ELSE 1 END, sp.FechaInicio DESC;";
@@ -289,6 +303,11 @@ public static class PlanningPokerEndpoints
                 return Results.BadRequest(new ApiErrorResponse("La estimación final debe ser una de las cartas numéricas: 0, 1, 2, 3, 5, 8, 13 o 21."));
             }
 
+            if (string.IsNullOrWhiteSpace(req.Nota) || req.Nota.Trim().Length > 500)
+            {
+                return Results.BadRequest(new ApiErrorResponse("La nota (justificación del acuerdo) es obligatoria y no debe superar los 500 caracteres."));
+            }
+
             using var conexion = await db.CrearConexionAbiertaAsync();
             var sesionInfo = await conexion.QueryFirstOrDefaultAsync<(int IdSesionPoker, int IdHistoria, string HistoriaCodigo, int IdProyecto, string Estado, bool Revelada)>(@"
                 SELECT sp.IdSesionPoker, sp.IdHistoria, h.Codigo AS HistoriaCodigo, h.IdProyecto, sp.Estado, sp.Revelada
@@ -321,10 +340,12 @@ public static class PlanningPokerEndpoints
             using var transaccion = await conexion.BeginTransactionAsync();
             try
             {
+                var notaFinal = req.Nota.Trim();
+
                 await conexion.ExecuteAsync(@"
-                    UPDATE SesionesPlanningPoker SET Estado = 'Cerrada', EstimacionFinal = @EstimacionFinal, FechaCierre = NOW()
+                    UPDATE SesionesPlanningPoker SET Estado = 'Cerrada', EstimacionFinal = @EstimacionFinal, Nota = @Nota, FechaCierre = NOW()
                     WHERE IdSesionPoker = @Id;",
-                    new { req.EstimacionFinal, Id = id }, transaccion);
+                    new { req.EstimacionFinal, Nota = notaFinal, Id = id }, transaccion);
 
                 await conexion.ExecuteAsync(
                     "UPDATE HistoriasUsuario SET Estimacion = @EstimacionFinal WHERE IdHistoria = @IdHistoria;",
@@ -412,6 +433,8 @@ public static class PlanningPokerEndpoints
                 detalle.Maximo = numericos.Max();
                 detalle.Promedio = Math.Round(numericos.Average(), 1);
             }
+
+            (detalle.Consenso, detalle.SugerirOtraRonda) = EvaluarConsenso(votos.Select(v => v.Valor));
         }
         else
         {
@@ -424,6 +447,70 @@ public static class PlanningPokerEndpoints
                 new { Id = id, Ronda = sesion.RondaActual })).ToList();
         }
 
+        // Entrega final: historial de rondas anteriores (siempre ya reveladas, pues no se puede
+        // abrir una ronda nueva sin revelar la anterior) y participantes, para el acta de la sesión.
+        var todosLosVotos = (await conexion.QueryAsync<(int Ronda, int IdUsuario, string NombreCompleto, int Valor)>(@"
+            SELECT vp.Ronda, vp.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS NombreCompleto, vp.Valor
+            FROM VotosPlanningPoker vp
+            INNER JOIN Usuarios u ON u.IdUsuario = vp.IdUsuario
+            WHERE vp.IdSesionPoker = @Id
+            ORDER BY vp.Ronda, NombreCompleto;",
+            new { Id = id })).ToList();
+
+        detalle.Participantes = todosLosVotos.Select(v => v.NombreCompleto).Distinct().OrderBy(n => n).ToList();
+
+        detalle.Historial = todosLosVotos
+            .Where(v => v.Ronda < sesion.RondaActual)
+            .GroupBy(v => v.Ronda)
+            .OrderBy(g => g.Key)
+            .Select(g =>
+            {
+                var numericos = g.Where(v => v.Valor != ValorDesconocido).Select(v => (double)v.Valor).ToList();
+                var (consenso, sugerir) = EvaluarConsenso(g.Select(v => v.Valor));
+                return new RondaPokerDto
+                {
+                    Ronda = g.Key,
+                    Votos = g.Select(v => new VotoPokerDetalleDto
+                    {
+                        IdUsuario = v.IdUsuario,
+                        NombreCompleto = v.NombreCompleto,
+                        Valor = v.Valor == ValorDesconocido ? "?" : v.Valor.ToString()
+                    }).ToList(),
+                    CantidadDesconocidos = g.Count(v => v.Valor == ValorDesconocido),
+                    Minimo = numericos.Count > 0 ? numericos.Min() : null,
+                    Maximo = numericos.Count > 0 ? numericos.Max() : null,
+                    Promedio = numericos.Count > 0 ? Math.Round(numericos.Average(), 1) : null,
+                    Consenso = consenso,
+                    SugerirOtraRonda = sugerir
+                };
+            })
+            .ToList();
+
         return detalle;
+    }
+
+    /// <summary>Entrega final (HU-? Planning Poker, punto 5): al revelar, si todos los votos
+    /// (incluyendo "?") son idénticos hay Consenso; si no, y los votos numéricos quedan separados
+    /// por más de una carta en la secuencia, se sugiere otra ronda.</summary>
+    private static (bool Consenso, bool SugerirOtraRonda) EvaluarConsenso(IEnumerable<int> valores)
+    {
+        var lista = valores.ToList();
+        if (lista.Count == 0)
+        {
+            return (false, false);
+        }
+
+        if (lista.Distinct().Count() == 1)
+        {
+            return (true, false);
+        }
+
+        var indices = lista.Where(v => v != ValorDesconocido)
+                            .Select(v => Array.IndexOf(CartasNumericasValidas, v))
+                            .Where(i => i >= 0)
+                            .ToList();
+
+        var sugerir = indices.Count >= 2 && (indices.Max() - indices.Min()) > 1;
+        return (false, sugerir);
     }
 }

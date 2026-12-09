@@ -19,8 +19,24 @@ public class SesionPokerDto
     public int RondaActual { get; set; }
     public bool Revelada { get; set; }
     public int? EstimacionFinal { get; set; }
+
+    /// <summary>Entrega final: justificación obligatoria al cerrar con la estimación final.</summary>
+    public string? Nota { get; set; }
     public DateTime FechaInicio { get; set; }
     public DateTime? FechaCierre { get; set; }
+}
+
+/// <summary>Entrega final: resumen de una ronda ya cerrada (revelada), para el historial del acta.</summary>
+public class RondaPokerDto
+{
+    public int Ronda { get; set; }
+    public List<VotoPokerDetalleDto> Votos { get; set; } = new();
+    public double? Minimo { get; set; }
+    public double? Maximo { get; set; }
+    public double? Promedio { get; set; }
+    public int CantidadDesconocidos { get; set; }
+    public bool Consenso { get; set; }
+    public bool SugerirOtraRonda { get; set; }
 }
 
 public class VotoPokerResumenDto
@@ -45,6 +61,14 @@ public class SesionPokerDetalleDto
     public double? Maximo { get; set; }
     public double? Promedio { get; set; }
     public int CantidadDesconocidos { get; set; }
+    public bool Consenso { get; set; }
+    public bool SugerirOtraRonda { get; set; }
+
+    /// <summary>Entrega final: rondas anteriores ya reveladas, para el acta de la sesión.</summary>
+    public List<RondaPokerDto> Historial { get; set; } = new();
+
+    /// <summary>Entrega final: nombres de quienes votaron en al menos una ronda.</summary>
+    public List<string> Participantes { get; set; } = new();
 }
 
 public class HistoriaElegiblePokerDto
@@ -69,4 +93,5 @@ public class VotarPokerRequest
 public class CerrarSesionPokerRequest
 {
     public int EstimacionFinal { get; set; }
+    public string Nota { get; set; } = string.Empty;
 }
