@@ -28,7 +28,7 @@ public class PlanningPokerController : Controller
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index()
+    public async Task<IActionResult> Index(int? idHistoria, int? idReunion)
     {
         var idProyecto = _proyectoActivo.IdProyecto;
         if (idProyecto is null)
@@ -37,7 +37,7 @@ public class PlanningPokerController : Controller
         }
 
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
-        var sesionesTask = _apiClient.ObtenerSesionesPokerAsync(idProyecto.Value);
+        var sesionesTask = _apiClient.ObtenerSesionesPokerAsync(idProyecto.Value, idHistoria: idHistoria, idReunion: idReunion);
 
         await Task.WhenAll(perfilTask, sesionesTask);
 
@@ -48,12 +48,18 @@ public class PlanningPokerController : Controller
         }
 
         var sesiones = sesionesRes.Datos ?? new List<SesionPokerItem>();
+        var primera = sesiones.FirstOrDefault();
 
         var vm = new PlanningPokerIndexViewModel
         {
             Abiertas = sesiones.Where(s => s.Estado == "Abierta").ToList(),
             Cerradas = sesiones.Where(s => s.Estado != "Abierta").OrderByDescending(s => s.FechaInicio).ToList(),
-            PerfilActual = await perfilTask
+            PerfilActual = await perfilTask,
+            IdHistoriaFiltro = idHistoria,
+            IdReunionFiltro = idReunion,
+            EtiquetaFiltro = idHistoria.HasValue ? primera?.HistoriaCodigo ?? $"historia #{idHistoria}"
+                : idReunion.HasValue ? $"reunión #{idReunion}"
+                : null
         };
 
         return View(vm);
@@ -83,6 +89,10 @@ public class PlanningPokerController : Controller
             Maximo = detalleRes.Datos.Maximo,
             Promedio = detalleRes.Datos.Promedio,
             CantidadDesconocidos = detalleRes.Datos.CantidadDesconocidos,
+            Consenso = detalleRes.Datos.Consenso,
+            SugerirOtraRonda = detalleRes.Datos.SugerirOtraRonda,
+            Historial = detalleRes.Datos.Historial,
+            Participantes = detalleRes.Datos.Participantes,
             PerfilActual = await perfilTask
         };
 
@@ -174,7 +184,7 @@ public class PlanningPokerController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = Permisos.PlanningPokerModerar)]
-    public async Task<IActionResult> Cerrar(int id, int estimacionFinal)
+    public async Task<IActionResult> Cerrar(int id, int estimacionFinal, string nota)
     {
         if (!CartasNumericas.Contains(estimacionFinal))
         {
@@ -182,7 +192,13 @@ public class PlanningPokerController : Controller
             return RedirectToAction(nameof(Details), new { id });
         }
 
-        var resultado = await _apiClient.CerrarSesionPokerAsync(id, estimacionFinal);
+        if (string.IsNullOrWhiteSpace(nota))
+        {
+            TempData["Error"] = "La nota (justificación del acuerdo) es obligatoria para cerrar la sesión.";
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        var resultado = await _apiClient.CerrarSesionPokerAsync(id, estimacionFinal, nota.Trim());
         TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
             ? resultado.Datos?.Mensaje ?? "Sesión cerrada; la historia quedó estimada."
             : resultado.Error ?? "No fue posible cerrar la sesión.";

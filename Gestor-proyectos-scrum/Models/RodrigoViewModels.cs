@@ -64,9 +64,9 @@ public class PerfilActivoViewModel
     public bool PuedeGestionarReuniones => EsProductOwner || EsScrumMaster;
     public bool PuedeAprobarCriterios => EsProductOwner;
 
-    // Fase 5b: Planning Poker. PO y SM abren/moderan; SM y Desarrollador votan (el PO no vota).
-    public bool PuedeModerarPlanningPoker => EsProductOwner || EsScrumMaster;
-    public bool PuedeVotarPlanningPoker => EsScrumMaster || EsDesarrollador;
+    // Entrega final: Planning Poker. Solo el SM abre/modera; solo el Desarrollador vota (el PO solo ve).
+    public bool PuedeModerarPlanningPoker => EsScrumMaster;
+    public bool PuedeVotarPlanningPoker => EsDesarrollador;
 }
 
 // =========================================================================

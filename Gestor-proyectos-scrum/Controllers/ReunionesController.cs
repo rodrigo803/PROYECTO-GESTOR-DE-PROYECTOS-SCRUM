@@ -84,6 +84,12 @@ public class ReunionesController : Controller
             vm.CriteriosPendientes = criteriosRes.Datos ?? new List<CriterioPendienteItem>();
         }
 
+        if (vm.Reunion.Tipo is "Refinamiento" or "Planificación")
+        {
+            var pokerRes = await _apiClient.ObtenerSesionesPokerAsync(vm.Reunion.IdProyecto, idReunion: id);
+            vm.SesionesPoker = pokerRes.Datos ?? new List<SesionPokerItem>();
+        }
+
         return View(vm);
     }
 

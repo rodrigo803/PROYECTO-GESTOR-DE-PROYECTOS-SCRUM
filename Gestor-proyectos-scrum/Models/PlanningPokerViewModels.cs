@@ -19,8 +19,21 @@ public class SesionPokerItem
     public int RondaActual { get; set; }
     public bool Revelada { get; set; }
     public int? EstimacionFinal { get; set; }
+    public string? Nota { get; set; }
     public DateTime FechaInicio { get; set; }
     public DateTime? FechaCierre { get; set; }
+}
+
+public class RondaPokerItem
+{
+    public int Ronda { get; set; }
+    public List<VotoPokerDetalleItem> Votos { get; set; } = new();
+    public double? Minimo { get; set; }
+    public double? Maximo { get; set; }
+    public double? Promedio { get; set; }
+    public int CantidadDesconocidos { get; set; }
+    public bool Consenso { get; set; }
+    public bool SugerirOtraRonda { get; set; }
 }
 
 public class VotoPokerResumenItem
@@ -45,6 +58,10 @@ public class SesionPokerDetalleApiDto
     public double? Maximo { get; set; }
     public double? Promedio { get; set; }
     public int CantidadDesconocidos { get; set; }
+    public bool Consenso { get; set; }
+    public bool SugerirOtraRonda { get; set; }
+    public List<RondaPokerItem> Historial { get; set; } = new();
+    public List<string> Participantes { get; set; } = new();
 }
 
 public class HistoriaElegiblePokerItem
@@ -60,6 +77,11 @@ public class PlanningPokerIndexViewModel
     public List<SesionPokerItem> Abiertas { get; set; } = new();
     public List<SesionPokerItem> Cerradas { get; set; } = new();
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
+
+    /// <summary>Entrega final: filtrando el acta desde una historia o una reunión vinculada.</summary>
+    public int? IdHistoriaFiltro { get; set; }
+    public int? IdReunionFiltro { get; set; }
+    public string? EtiquetaFiltro { get; set; }
 }
 
 public class PlanningPokerDetailsViewModel
@@ -71,6 +93,10 @@ public class PlanningPokerDetailsViewModel
     public double? Maximo { get; set; }
     public double? Promedio { get; set; }
     public int CantidadDesconocidos { get; set; }
+    public bool Consenso { get; set; }
+    public bool SugerirOtraRonda { get; set; }
+    public List<RondaPokerItem> Historial { get; set; } = new();
+    public List<string> Participantes { get; set; } = new();
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
 }
 

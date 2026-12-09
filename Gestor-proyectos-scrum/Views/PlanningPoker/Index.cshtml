@@ -23,6 +23,14 @@
     }
 </div>
 
+@if (Model.EtiquetaFiltro is not null)
+{
+    <div class="alert alert-info d-flex justify-content-between align-items-center mb-4">
+        <span>Mostrando solo las sesiones de @Model.EtiquetaFiltro.</span>
+        <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Quitar filtro</a>
+    </div>
+}
+
 <h2 class="h6 fw-bold mb-3">Sesiones Abiertas</h2>
 @if (!Model.Abiertas.Any())
 {

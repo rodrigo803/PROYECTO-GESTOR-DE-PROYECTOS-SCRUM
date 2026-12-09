@@ -5,10 +5,12 @@ namespace Gestor_proyectos_scrum.Services;
 /// <summary>Fase 5b: métodos de ScrumApiClient para consumir /api/planning-poker.</summary>
 public partial class ScrumApiClient
 {
-    public Task<ApiResult<List<SesionPokerItem>>> ObtenerSesionesPokerAsync(int idProyecto, string? estado = null)
+    public Task<ApiResult<List<SesionPokerItem>>> ObtenerSesionesPokerAsync(int idProyecto, string? estado = null, int? idHistoria = null, int? idReunion = null)
     {
         var query = new List<string> { $"idProyecto={idProyecto}" };
         if (!string.IsNullOrWhiteSpace(estado)) query.Add($"estado={Uri.EscapeDataString(estado.Trim())}");
+        if (idHistoria.HasValue && idHistoria > 0) query.Add($"idHistoria={idHistoria}");
+        if (idReunion.HasValue && idReunion > 0) query.Add($"idReunion={idReunion}");
 
         return EnviarAsync<List<SesionPokerItem>>(HttpMethod.Get, "api/planning-poker?" + string.Join("&", query));
     }
@@ -31,6 +33,6 @@ public partial class ScrumApiClient
     public Task<ApiResult<ApiMessageDto>> NuevaRondaPokerAsync(int id) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planning-poker/{id}/nueva-ronda");
 
-    public Task<ApiResult<ApiMessageDto>> CerrarSesionPokerAsync(int id, int estimacionFinal) =>
-        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planning-poker/{id}/cerrar", new { EstimacionFinal = estimacionFinal });
+    public Task<ApiResult<ApiMessageDto>> CerrarSesionPokerAsync(int id, int estimacionFinal, string nota) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planning-poker/{id}/cerrar", new { EstimacionFinal = estimacionFinal, Nota = nota });
 }

@@ -71,6 +71,9 @@ public class ReunionDetailsViewModel
     public List<ParticipanteReunionItem> Participantes { get; set; } = new();
     public List<ImpedimentoResumenItem> ImpedimentosLlevarAReunion { get; set; } = new();
     public List<CriterioPendienteItem> CriteriosPendientes { get; set; } = new();
+
+    /// <summary>Entrega final: sesiones de Planning Poker vinculadas a esta reunión.</summary>
+    public List<SesionPokerItem> SesionesPoker { get; set; } = new();
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
 }
 
