@@ -37,3 +37,23 @@
   width: 70%;
   height: 26px;
 }
+
+/* HU-08: tablero Kanban. Mantiene tipografía, color y tarjetas del sistema. */
+.kanban-grid-js { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:14px; }
+.kanban-col-js { min-width:0; min-height:315px; padding:12px; background:#f8fafc; border:1px solid #e0e7ef; border-radius:12px; transition:background .15s; }
+.kanban-col-js.kanban-over-js {background:#edf2ff;outline:2px dashed #6366f1;outline-offset:-4px;}
+.kanban-tarjetas-js {min-height:255px; display:grid;align-content:start; gap:8px;}
+.kanban-tarea-js {padding:13px;background:white; border:1px solid #e0e7ef; border-radius:11px;box-shadow:0 1px 2px #0f172a16;cursor:pointer;outline-offset:2px;}
+.kanban-tarea-js[draggable=true] {cursor:grab;}
+.kanban-tarea-js.dragging-js {opacity:.5;}
+.kanban-tarea-js:hover,.kanban-tarea-js:focus-visible {border-color:#818cf8;}
+.kanban-titulo-js {font-size:.9rem;font-weight:700;line-height:1.4;margin:0 0 4px;color:#13223a;}
+.kanban-tarea-js p {display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;}
+.kanban-chip {font-size:12px;border-radius:100px;padding:5px 11px;font-weight:600;display:inline-flex;align-items:center;gap:6px;}
+.kanban-dot {width:7px;height:7px;background:currentColor;border-radius:50%;}
+.kanban-chip-warning {color:#a45400;background:#fff3ce;border:1px solid #ffe08b;}
+.kanban-chip-info {color:#006aa6;background:#dff3ff;border:1px solid #bce6ff;}
+.kanban-chip-purple {color:#7c26ba;background:#f4e5ff;border:1px solid #e8cdff;}
+.kanban-chip-success {color:#047d40;background:#dbffe9;border:1px solid #b4f2c8;}
+@media(max-width:1000px){.kanban-grid-js{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(max-width:580px){.kanban-grid-js{grid-template-columns:1fr;}.kanban-col-js{min-height:150px;}.kanban-tarjetas-js{min-height:120px;}}
