@@ -141,17 +141,17 @@
         </form>
     </div>
 
-    <!-- Tabla Responsive con las 6 columnas exactas del prototipo -->
-    <div class="table-responsive">
+    <!-- Tabla Responsive (tableta/escritorio); columnas secundarias ocultas en tableta -->
+    <div class="table-responsive d-none d-md-block">
         <table class="table table-custom table-hover">
             <thead>
                 <tr>
-                    <th scope="col" style="min-width: 180px;">Nombre del Sprint</th>
-                    <th scope="col" style="min-width: 190px;">Fechas (Inicio a Fin)</th>
-                    <th scope="col" style="min-width: 280px;">Objetivo del Sprint</th>
-                    <th scope="col" style="min-width: 165px;">Capacidad</th>
-                    <th scope="col" style="min-width: 120px;">Estado</th>
-                    <th scope="col" class="text-end" style="min-width: 150px;">Acciones</th>
+                    <th scope="col" style="min-width: 150px;">Nombre del Sprint</th>
+                    <th scope="col" class="d-none d-lg-table-cell" style="min-width: 150px;">Fechas (Inicio a Fin)</th>
+                    <th scope="col" class="d-none d-xl-table-cell" style="min-width: 220px;">Objetivo del Sprint</th>
+                    <th scope="col" class="d-none d-lg-table-cell" style="min-width: 140px;">Capacidad</th>
+                    <th scope="col" style="min-width: 100px;">Estado</th>
+                    <th scope="col" class="text-end" style="min-width: 110px;">Acciones</th>
                 </tr>
             </thead>
             <tbody>
@@ -205,7 +205,7 @@
                                     </div>
                                 </div>
                             </td>
-                            <td>
+                            <td class="d-none d-lg-table-cell">
                                 <div class="d-flex flex-column small">
                                     <span class="text-dark fw-medium">
                                         <i class="bi bi-calendar-event me-1 text-muted"></i>
@@ -214,12 +214,12 @@
                                     <span class="text-muted">Duración: @s.DuracionDias días (@s.TotalHistorias HUs)</span>
                                 </div>
                             </td>
-                            <td>
-                                <p class="small text-muted mb-0" style="max-width: 320px;">
+                            <td class="d-none d-xl-table-cell">
+                                <p class="small text-muted mb-0" style="max-width: 220px;">
                                     @s.Objetivo
                                 </p>
                             </td>
-                            <td>
+                            <td class="d-none d-lg-table-cell">
                                 <div class="small">
                                     <div class="fw-semibold text-dark">@s.PuntosComprometidos / @s.CapacidadPuntos Story Points</div>
                                     <span class="text-muted">@s.HorasReales.ToString("0.#") / @s.HorasEstimadas.ToString("0.#") horas</span>
@@ -254,7 +254,7 @@
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
                                     <a asp-controller="Tareas" asp-action="Index" asp-route-idSprint="@s.IdSprint" class="btn btn-outline-primary" title="Ver Sprint Backlog">
-                                        <i class="bi bi-card-checklist me-1"></i> Backlog
+                                        <i class="bi bi-card-checklist d-xxl-none"></i><span class="d-none d-xxl-inline"><i class="bi bi-card-checklist me-1"></i>Backlog</span>
                                     </a>
                                     <button type="button" class="btn btn-outline-secondary" data-bs-toggle="dropdown" aria-expanded="false">
                                         <i class="bi bi-three-dots-vertical"></i>
@@ -337,6 +337,82 @@
                 }
             </tbody>
         </table>
+    </div>
+
+    <!-- Tarjetas (móvil) -->
+    <div class="d-md-none p-3 d-flex flex-column gap-3">
+        @if (Model.Sprints.Count == 0)
+        {
+            <p class="text-center text-muted py-3 mb-0">No se encontraron Sprints con estos filtros.</p>
+        }
+        @foreach (var s in Model.Sprints)
+        {
+            var pctMovil = (int)Math.Clamp(Math.Round(s.AvancePonderado), 0, 100);
+            <div class="card-custom p-3">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div>
+                        <a asp-action="Details" asp-route-id="@s.IdSprint" class="fw-bold text-dark text-decoration-none">@s.Nombre</a>
+                        <div class="small text-muted">@s.ProyectoCodigo · @s.ProyectoNombre</div>
+                    </div>
+                    @if (s.Estado == "Activo")
+                    {
+                        <span class="badge bg-success-subtle text-success border border-success-subtle">Activo</span>
+                    }
+                    else if (s.Estado == "Planificado")
+                    {
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Planificado</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Cerrado</span>
+                    }
+                </div>
+                <div class="small text-muted mb-2">
+                    <i class="bi bi-calendar-event me-1"></i>@s.FechaInicio.ToString("dd/MM/yyyy") &mdash; @s.FechaFin.ToString("dd/MM/yyyy")
+                    (@s.DuracionDias días, @s.TotalHistorias HUs)
+                </div>
+                <p class="small text-muted mb-2">@s.Objetivo</p>
+                <div class="small mb-2">
+                    <div class="fw-semibold text-dark">@s.PuntosComprometidos / @s.CapacidadPuntos Story Points</div>
+                    <div class="d-flex align-items-center gap-2 mt-1">
+                        <div class="progress-thin flex-grow-1">
+                            <div class="progress-bar @(pctMovil == 100 ? "bg-success" : "bg-primary")" role="progressbar" style="width: @(pctMovil)%; height: 100%;"></div>
+                        </div>
+                        <span class="fw-bold text-primary small">@s.AvancePonderado.ToString("0.#")%</span>
+                    </div>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a asp-controller="Tareas" asp-action="Index" asp-route-idSprint="@s.IdSprint" class="btn btn-sm btn-outline-primary"><i class="bi bi-card-checklist me-1"></i>Backlog</a>
+                    <a asp-action="Details" asp-route-id="@s.IdSprint" class="btn btn-sm btn-outline-secondary"><i class="bi bi-eye me-1"></i>Detalle</a>
+                    @if (puedeGestionar && s.Estado != "Cerrado")
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#modalEditarSprint"
+                                data-id="@s.IdSprint"
+                                data-proyecto="@s.ProyectoCodigo — @s.ProyectoNombre (Vigencia: @s.ProyectoFechaInicio.ToString("dd/MM/yyyy") al @s.ProyectoFechaFin.ToString("dd/MM/yyyy"))"
+                                data-proy-inicio="@s.ProyectoFechaInicio.ToString("yyyy-MM-dd")"
+                                data-proy-fin="@s.ProyectoFechaFin.ToString("yyyy-MM-dd")"
+                                data-nombre="@s.Nombre"
+                                data-objetivo="@s.Objetivo"
+                                data-inicio="@s.FechaInicio.ToString("yyyy-MM-dd")"
+                                data-fin="@s.FechaFin.ToString("yyyy-MM-dd")"
+                                data-capacidad="@s.CapacidadPuntos"
+                                onclick="precargarModalEditarSprint(this)"><i class="bi bi-pencil"></i></button>
+                    }
+                    @if (puedeGestionar && s.Estado == "Activo")
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalCerrarSprint"
+                                data-id="@s.IdSprint" data-nombre="@s.Nombre (@s.ProyectoCodigo)"
+                                onclick="precargarModalCerrarSprint(this)"><i class="bi bi-slash-circle"></i></button>
+                    }
+                    @if (puedeGestionar && s.Estado == "Planificado" && s.TotalHistorias == 0)
+                    {
+                        <button type="button" class="btn btn-sm btn-outline-danger" data-bs-toggle="modal" data-bs-target="#modalConfirmarEliminarSprint"
+                                data-id="@s.IdSprint" data-nombre="@s.Nombre (@s.ProyectoCodigo)"
+                                onclick="prepararModalEliminarSprint(this)"><i class="bi bi-trash"></i></button>
+                    }
+                </div>
+            </div>
+        }
     </div>
 
     <div class="p-3 border-top d-flex align-items-center justify-content-between small text-muted">
