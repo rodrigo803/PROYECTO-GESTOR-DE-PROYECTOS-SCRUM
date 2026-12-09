@@ -42,7 +42,7 @@ public static class PlanificacionEndpoints
             }
 
             var filas = await conexion.QueryAsync<SprintOpcionDto>(
-                @"select IdSprint, Nombre, Estado from Sprints
+                @"select IdSprint, Nombre, Estado, FechaInicio, FechaFin from Sprints
                   where IdProyecto = @IdProyecto and Estado in ('Planificado', 'Activo')
                   order by FechaInicio;",
                 new { IdProyecto = idProyecto });

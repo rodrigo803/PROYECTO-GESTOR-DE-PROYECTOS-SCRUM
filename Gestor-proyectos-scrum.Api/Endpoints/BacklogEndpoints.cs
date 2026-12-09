@@ -188,6 +188,40 @@ public static class BacklogEndpoints
         })
         .RequireRoles(RolesEdicion);
 
+        // PUT /api/backlog/historias/{id}/prioridad (Entrega final: ajuste rápido de prioridad
+        // desde la agenda de Refinamiento, sin reenviar el resto de la historia)
+        group.MapPut("/historias/{id:int}/prioridad", async (int id, AjustarPrioridadRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            if (!PrioridadesValidas.Contains(req.Prioridad))
+            {
+                return Results.BadRequest(new ApiErrorResponse("La prioridad debe ser Alta, Media o Baja."));
+            }
+
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var historia = await conexion.QueryFirstOrDefaultAsync<HistoriaIdentificacionFila>(
+                "SELECT IdHistoria, IdProyecto, Codigo FROM HistoriasUsuario WHERE IdHistoria = @Id;",
+                new { Id = id });
+            if (historia is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la historia con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, historia.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(ctx)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            await conexion.ExecuteAsync("UPDATE HistoriasUsuario SET Prioridad = @Prioridad WHERE IdHistoria = @Id;",
+                new { req.Prioridad, Id = id });
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
+            await auditoria.RegistrarAsync(conexion, idActor, "Editar", "HistoriasUsuario", id,
+                $"Prioridad de {historia.Codigo} ajustada a {req.Prioridad}.");
+
+            return Results.Ok(new ApiMessageResponse("Prioridad actualizada correctamente.", id));
+        })
+        .RequireRoles(RolesEdicion);
+
         // DELETE /api/backlog/historias/{id}
         group.MapDelete("/historias/{id:int}", async (int id, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
         {

@@ -102,11 +102,49 @@ public static class ReunionesEndpoints
                 ORDER BY i.FechaReporte;",
                 new { reunion.IdProyecto })).ToList();
 
-            return Results.Ok(new ReunionDetalleDto { Reunion = reunion, Participantes = participantes, ImpedimentosLlevarAReunion = impedimentos });
+            var detalle = new ReunionDetalleDto { Reunion = reunion, Participantes = participantes, ImpedimentosLlevarAReunion = impedimentos };
+
+            if (reunion.Tipo == "Diaria")
+            {
+                detalle.EvidenciaDiaria = (await conexion.QueryAsync<EvidenciaDiariaDto>(@"
+                    SELECT ed.IdEvidencia, ed.IdUsuario, CONCAT(u.Nombre, ' ', u.Apellidos) AS NombreCompleto,
+                           ed.QueHizoAyer, ed.QueHaraHoy, ed.Bloqueo, ed.IdImpedimento, ed.Fecha
+                    FROM EvidenciaDiaria ed
+                    INNER JOIN Usuarios u ON u.IdUsuario = ed.IdUsuario
+                    WHERE ed.IdReunion = @Id
+                    ORDER BY NombreCompleto;",
+                    new { Id = id })).ToList();
+            }
+
+            if (reunion.Tipo == "Revisión" && reunion.IdSprint is not null)
+            {
+                detalle.HistoriasRevision = (await conexion.QueryAsync<HistoriaRevisionDto>(@"
+                    SELECT h.IdHistoria, h.Codigo, h.Quiero, ap.Resultado, ap.Comentario, ap.Fecha
+                    FROM SprintHistorias sh
+                    INNER JOIN HistoriasUsuario h ON h.IdHistoria = sh.IdHistoria
+                    LEFT JOIN Aprobaciones ap ON ap.IdHistoria = h.IdHistoria AND ap.IdCriterio IS NULL AND ap.IdTarea IS NULL
+                        AND ap.Fecha = (
+                            SELECT MAX(ap2.Fecha) FROM Aprobaciones ap2
+                            WHERE ap2.IdHistoria = h.IdHistoria AND ap2.IdCriterio IS NULL AND ap2.IdTarea IS NULL)
+                    WHERE sh.IdSprint = @IdSprint
+                    ORDER BY h.OrdenPrioridad;",
+                    new { reunion.IdSprint })).ToList();
+            }
+
+            detalle.Acuerdos = (await conexion.QueryAsync<AcuerdoReunionDto>(@"
+                SELECT a.IdAcuerdo, a.Descripcion, a.IdResponsable, CONCAT(u.Nombre, ' ', u.Apellidos) AS ResponsableNombre,
+                       a.FechaLimite, a.Cumplido, a.FechaCumplimiento
+                FROM AcuerdosReunion a
+                INNER JOIN Usuarios u ON u.IdUsuario = a.IdResponsable
+                WHERE a.IdReunion = @Id
+                ORDER BY a.Cumplido, a.FechaLimite;",
+                new { Id = id })).ToList();
+
+            return Results.Ok(detalle);
         })
         .RequireRoles(RolesVer);
 
-        // POST /api/reuniones (PO o SM)
+        // POST /api/reuniones (PO o SM; con FechaFin/DiasSemana crea una reunión por cada día marcado)
         group.MapPost("/", async (GuardarReunionRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
         {
             var error = await ValidarReunionAsync(null, req, ctx, db);
@@ -115,30 +153,86 @@ public static class ReunionesEndpoints
                 return error;
             }
 
+            var hoy = DateTime.Today;
+            if (req.Fecha!.Value.Date < hoy)
+            {
+                return Results.BadRequest(new ApiErrorResponse("No se puede programar una reunión en una fecha anterior a hoy."));
+            }
+
+            if (req.Fecha.Value.Date == hoy && req.HoraInicio!.Value <= DateTime.Now.TimeOfDay)
+            {
+                return Results.BadRequest(new ApiErrorResponse("No se puede programar una reunión hoy con una hora que ya pasó."));
+            }
+
+            if (req.FechaFin is not null && req.FechaFin.Value.Date < req.Fecha.Value.Date)
+            {
+                return Results.BadRequest(new ApiErrorResponse("La fecha de fin debe ser igual o posterior a la fecha de inicio."));
+            }
+
+            var diasSeleccionados = req.DiasSemana
+                .Select(MapearDiaSemana)
+                .Where(d => d is not null)
+                .Select(d => d!.Value)
+                .ToHashSet();
+
+            List<DateTime> fechas;
+            if (diasSeleccionados.Count == 0)
+            {
+                fechas = new List<DateTime> { req.Fecha.Value.Date };
+            }
+            else
+            {
+                var fin = (req.FechaFin ?? req.Fecha.Value).Date;
+                fechas = new List<DateTime>();
+                for (var d = req.Fecha.Value.Date; d <= fin; d = d.AddDays(1))
+                {
+                    if (diasSeleccionados.Contains(d.DayOfWeek))
+                    {
+                        fechas.Add(d);
+                    }
+                }
+
+                if (fechas.Count == 0)
+                {
+                    return Results.BadRequest(new ApiErrorResponse("Con los días marcados no resulta ninguna reunión entre la fecha de inicio y la de fin."));
+                }
+            }
+
             using var conexion = await db.CrearConexionAbiertaAsync();
             using var transaccion = await conexion.BeginTransactionAsync();
             try
             {
-                var idReunion = await conexion.ExecuteScalarAsync<int>(@"
-                    INSERT INTO Reuniones (IdProyecto, IdSprint, Tipo, Fecha, HoraInicio, HoraFin, Estado, Notas)
-                    VALUES (@IdProyecto, @IdSprint, @Tipo, @Fecha, @HoraInicio, @HoraFin, 'Programada', @Notas);
-                    SELECT LAST_INSERT_ID();",
-                    new
-                    {
-                        req.IdProyecto, req.IdSprint, Tipo = req.Tipo.Trim(), Fecha = req.Fecha!.Value.Date,
-                        HoraInicio = req.HoraInicio!.Value, HoraFin = req.HoraFin!.Value,
-                        Notas = string.IsNullOrWhiteSpace(req.Notas) ? null : req.Notas.Trim()
-                    },
-                    transaccion);
+                var ids = new List<int>();
+                foreach (var fecha in fechas)
+                {
+                    var idReunion = await conexion.ExecuteScalarAsync<int>(@"
+                        INSERT INTO Reuniones (IdProyecto, IdSprint, Tipo, Fecha, HoraInicio, HoraFin, Estado, Notas)
+                        VALUES (@IdProyecto, @IdSprint, @Tipo, @Fecha, @HoraInicio, @HoraFin, 'Programada', @Notas);
+                        SELECT LAST_INSERT_ID();",
+                        new
+                        {
+                            req.IdProyecto, req.IdSprint, Tipo = req.Tipo.Trim(), Fecha = fecha,
+                            HoraInicio = req.HoraInicio!.Value, HoraFin = req.HoraFin!.Value,
+                            Notas = string.IsNullOrWhiteSpace(req.Notas) ? null : req.Notas.Trim()
+                        },
+                        transaccion);
 
-                await InsertarParticipantesAsync(conexion, idReunion, req.ParticipantesIds, transaccion);
+                    await InsertarParticipantesAsync(conexion, idReunion, req.ParticipantesIds, transaccion);
+                    ids.Add(idReunion);
+                }
 
                 var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
-                await auditoria.RegistrarAsync(conexion, idActor, "Crear", "Reuniones", idReunion,
-                    $"Reunión de {req.Tipo.Trim()} programada para el {req.Fecha!.Value:dd/MM/yyyy}.", transaccion);
+                var mensaje = ids.Count == 1
+                    ? "Reunión programada correctamente."
+                    : $"{ids.Count} reuniones de {req.Tipo.Trim()} programadas correctamente.";
+                await auditoria.RegistrarAsync(conexion, idActor, "Crear", "Reuniones", ids[0],
+                    ids.Count == 1
+                        ? $"Reunión de {req.Tipo.Trim()} programada para el {fechas[0]:dd/MM/yyyy}."
+                        : $"{ids.Count} reuniones de {req.Tipo.Trim()} programadas entre el {fechas[0]:dd/MM/yyyy} y el {fechas[^1]:dd/MM/yyyy}.",
+                    transaccion);
 
                 await transaccion.CommitAsync();
-                return Results.Created($"/api/reuniones/{idReunion}", new ApiMessageResponse("Reunión programada correctamente.", idReunion));
+                return Results.Created($"/api/reuniones/{ids[0]}", new ApiMessageResponse(mensaje, ids[0]));
             }
             catch
             {
@@ -313,6 +407,226 @@ public static class ReunionesEndpoints
             return await DecidirCriterioAsync(id, idCriterio, "Rechazado", req.Comentario, ctx, db, auditoria);
         })
         .RequireRoles(RolesAprobarCriterios);
+
+        // POST /api/reuniones/{id:int}/evidencia-diaria (solo Desarrollador; solo reunión Diaria)
+        group.MapPost("/{id:int}/evidencia-diaria", async (
+            int id, RegistrarEvidenciaDiariaRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
+
+            var reunion = await ObtenerReunionPorIdAsync(conexion, id);
+            if (reunion is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la reunión con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, reunion.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (reunion.Tipo != "Diaria")
+            {
+                return Results.BadRequest(new ApiErrorResponse("La evidencia resumida solo se registra en una reunión Diaria."));
+            }
+
+            if (reunion.Estado == "Cancelada")
+            {
+                return Results.BadRequest(new ApiErrorResponse("Esta reunión está Cancelada."));
+            }
+
+            if (string.IsNullOrWhiteSpace(req.QueHizoAyer) || string.IsNullOrWhiteSpace(req.QueHaraHoy))
+            {
+                return Results.BadRequest(new ApiErrorResponse("Debe indicar qué hizo ayer y qué hará hoy."));
+            }
+
+            if (req.IdImpedimento is not null)
+            {
+                var impedimento = await conexion.QueryFirstOrDefaultAsync<(int IdReportadoPor, int IdProyecto)>(@"
+                    SELECT i.IdReportadoPor, s.IdProyecto
+                    FROM Impedimentos i
+                    INNER JOIN Sprints s ON s.IdSprint = i.IdSprint
+                    WHERE i.IdImpedimento = @IdImpedimento;",
+                    new { req.IdImpedimento });
+
+                if (impedimento.IdReportadoPor != idActor || impedimento.IdProyecto != reunion.IdProyecto)
+                {
+                    return Results.BadRequest(new ApiErrorResponse("El impedimento indicado no corresponde a este usuario o proyecto."));
+                }
+            }
+
+            await conexion.ExecuteAsync(@"
+                INSERT INTO EvidenciaDiaria (IdReunion, IdUsuario, QueHizoAyer, QueHaraHoy, Bloqueo, IdImpedimento, Fecha)
+                VALUES (@IdReunion, @IdUsuario, @QueHizoAyer, @QueHaraHoy, @Bloqueo, @IdImpedimento, NOW())
+                ON DUPLICATE KEY UPDATE
+                    QueHizoAyer = @QueHizoAyer, QueHaraHoy = @QueHaraHoy, Bloqueo = @Bloqueo,
+                    IdImpedimento = @IdImpedimento, Fecha = NOW();",
+                new
+                {
+                    IdReunion = id, IdUsuario = idActor,
+                    QueHizoAyer = req.QueHizoAyer.Trim(), QueHaraHoy = req.QueHaraHoy.Trim(),
+                    Bloqueo = string.IsNullOrWhiteSpace(req.Bloqueo) ? null : req.Bloqueo.Trim(),
+                    req.IdImpedimento
+                });
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Registrar", "EvidenciaDiaria", id,
+                $"Evidencia del Daily registrada en la reunión #{id}.");
+
+            return Results.Ok(new ApiMessageResponse("Evidencia registrada correctamente.", id));
+        })
+        .RequireRoles(new[] { RolNombres.Desarrollador });
+
+        // POST /api/reuniones/{id:int}/historias/{idHistoria:int}/retroalimentar (solo PO; solo reunión Revisión)
+        group.MapPost("/{id:int}/historias/{idHistoria:int}/retroalimentar", async (
+            int id, int idHistoria, RetroalimentarHistoriaRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
+
+            var reunion = await ObtenerReunionPorIdAsync(conexion, id);
+            if (reunion is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la reunión con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, reunion.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (reunion.Tipo != "Revisión")
+            {
+                return Results.BadRequest(new ApiErrorResponse("La retroalimentación solo se registra en una reunión de Revisión."));
+            }
+
+            if (reunion.Estado == "Cancelada")
+            {
+                return Results.BadRequest(new ApiErrorResponse("Esta reunión está Cancelada."));
+            }
+
+            if (reunion.IdSprint is null)
+            {
+                return Results.BadRequest(new ApiErrorResponse("Esta reunión no tiene un Sprint asociado."));
+            }
+
+            if (req.Resultado is not ("Aprobado" or "Rechazado"))
+            {
+                return Results.BadRequest(new ApiErrorResponse("El resultado debe ser Aprobado o Rechazado."));
+            }
+
+            if (req.Resultado == "Rechazado" && string.IsNullOrWhiteSpace(req.Comentario))
+            {
+                return Results.BadRequest(new ApiErrorResponse("Rechazar una historia exige indicar un comentario de retroalimentación."));
+            }
+
+            var pertenece = await conexion.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM SprintHistorias WHERE IdSprint = @IdSprint AND IdHistoria = @IdHistoria;",
+                new { reunion.IdSprint, IdHistoria = idHistoria });
+            if (pertenece == 0)
+            {
+                return Results.BadRequest(new ApiErrorResponse("La historia indicada no pertenece al Sprint de esta reunión."));
+            }
+
+            var comentario = string.IsNullOrWhiteSpace(req.Comentario) ? null : req.Comentario.Trim();
+
+            await conexion.ExecuteAsync(@"
+                INSERT INTO Aprobaciones (IdHistoria, IdCriterio, IdTarea, IdAprobador, IdReunion, Resultado, Comentario, Fecha)
+                VALUES (@IdHistoria, NULL, NULL, @IdAprobador, @IdReunion, @Resultado, @Comentario, NOW());",
+                new { IdHistoria = idHistoria, IdAprobador = idActor, IdReunion = id, req.Resultado, Comentario = comentario });
+
+            await auditoria.RegistrarAsync(conexion, idActor, req.Resultado, "HistoriasUsuario", idHistoria,
+                $"Historia #{idHistoria}: {req.Resultado.ToLowerInvariant()} en la Revisión de la reunión #{id}.");
+
+            var mensajeResultado = req.Resultado == "Aprobado" ? "aprobada" : "rechazada";
+            return Results.Ok(new ApiMessageResponse($"Historia {mensajeResultado} correctamente.", idHistoria));
+        })
+        .RequireRoles(RolesAprobarCriterios);
+
+        // POST /api/reuniones/{id:int}/acuerdos (PO o SM)
+        group.MapPost("/{id:int}/acuerdos", async (
+            int id, CrearAcuerdoRequest req, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
+
+            var reunion = await ObtenerReunionPorIdAsync(conexion, id);
+            if (reunion is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la reunión con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, reunion.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (reunion.Estado == "Cancelada")
+            {
+                return Results.BadRequest(new ApiErrorResponse("Esta reunión está Cancelada."));
+            }
+
+            if (string.IsNullOrWhiteSpace(req.Descripcion))
+            {
+                return Results.BadRequest(new ApiErrorResponse("Debe indicar la descripción del acuerdo."));
+            }
+
+            if (req.FechaLimite is null)
+            {
+                return Results.BadRequest(new ApiErrorResponse("Debe indicar la fecha límite del acuerdo."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, reunion.IdProyecto, req.IdResponsable))
+            {
+                return Results.BadRequest(new ApiErrorResponse("El responsable debe ser miembro del proyecto."));
+            }
+
+            var idAcuerdo = await conexion.ExecuteScalarAsync<int>(@"
+                INSERT INTO AcuerdosReunion (IdReunion, Descripcion, IdResponsable, FechaLimite, Cumplido)
+                VALUES (@IdReunion, @Descripcion, @IdResponsable, @FechaLimite, FALSE);
+                SELECT LAST_INSERT_ID();",
+                new { IdReunion = id, Descripcion = req.Descripcion.Trim(), req.IdResponsable, FechaLimite = req.FechaLimite.Value.Date });
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Crear", "AcuerdosReunion", idAcuerdo,
+                $"Acuerdo registrado en la reunión #{id}.");
+
+            return Results.Created($"/api/reuniones/{id}", new ApiMessageResponse("Acuerdo registrado correctamente.", idAcuerdo));
+        })
+        .RequireRoles(RolesGestion);
+
+        // POST /api/reuniones/{id:int}/acuerdos/{idAcuerdo:int}/cumplir (PO o SM)
+        group.MapPost("/{id:int}/acuerdos/{idAcuerdo:int}/cumplir", async (
+            int id, int idAcuerdo, HttpContext ctx, ConexionDbApi db, AuditoriaService auditoria) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(ctx);
+
+            var reunion = await ObtenerReunionPorIdAsync(conexion, id);
+            if (reunion is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró la reunión con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, reunion.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var filas = await conexion.ExecuteAsync(
+                "UPDATE AcuerdosReunion SET Cumplido = TRUE, FechaCumplimiento = NOW() WHERE IdAcuerdo = @IdAcuerdo AND IdReunion = @IdReunion AND Cumplido = FALSE;",
+                new { IdAcuerdo = idAcuerdo, IdReunion = id });
+
+            if (filas == 0)
+            {
+                return Results.BadRequest(new ApiErrorResponse("El acuerdo no existe en esta reunión o ya estaba marcado como cumplido."));
+            }
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Cumplir", "AcuerdosReunion", idAcuerdo,
+                $"Acuerdo #{idAcuerdo} de la reunión #{id} marcado como cumplido.");
+
+            return Results.Ok(new ApiMessageResponse("Acuerdo marcado como cumplido.", idAcuerdo));
+        })
+        .RequireRoles(RolesGestion);
     }
 
     private static async Task<IResult> DecidirCriterioAsync(
@@ -465,4 +779,18 @@ public static class ReunionesEndpoints
 
     private static async Task<ReunionDto?> ObtenerReunionPorIdAsync(MySqlConnection conexion, int id) =>
         await conexion.QueryFirstOrDefaultAsync<ReunionDto>(SqlReunionBase + " WHERE r.IdReunion = @Id;", new { Id = id });
+
+    /// <summary>Entrega final: códigos de día usados por los botones de recurrencia (L, K, M, J, V, S, D;
+    /// K = martes para no repetir M con miércoles).</summary>
+    private static DayOfWeek? MapearDiaSemana(string codigo) => codigo.Trim().ToUpperInvariant() switch
+    {
+        "L" => DayOfWeek.Monday,
+        "K" => DayOfWeek.Tuesday,
+        "M" => DayOfWeek.Wednesday,
+        "J" => DayOfWeek.Thursday,
+        "V" => DayOfWeek.Friday,
+        "S" => DayOfWeek.Saturday,
+        "D" => DayOfWeek.Sunday,
+        _ => null
+    };
 }

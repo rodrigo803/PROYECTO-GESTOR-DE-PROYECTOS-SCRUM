@@ -108,7 +108,9 @@ public static class PlanningPokerEndpoints
 
             return Results.Ok(historias);
         })
-        .RequireRoles(RolesModerar);
+        // Entrega final: es solo lectura (la agenda de Refinamiento también la usa, para PO y SM);
+        // abrir la sesión sigue exigiendo RolesModerar en el POST de abajo.
+        .RequireRoles(RolesVer);
 
         // GET /api/planning-poker/{id:int}
         group.MapGet("/{id:int}", async (int id, HttpContext ctx, ConexionDbApi db) =>

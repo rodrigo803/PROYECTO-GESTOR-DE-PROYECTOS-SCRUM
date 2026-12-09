@@ -42,3 +42,9 @@ public class GuardarHistoriaRequest
     public string Estado { get; set; } = string.Empty;
     public string? CriteriosTexto { get; set; }
 }
+
+/// <summary>Entrega final: ajuste rápido de prioridad desde la agenda de Refinamiento.</summary>
+public class AjustarPrioridadRequest
+{
+    public string Prioridad { get; set; } = string.Empty;
+}
