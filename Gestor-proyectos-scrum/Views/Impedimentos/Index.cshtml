@@ -117,12 +117,12 @@
             <thead>
                 <tr>
                     <th>Impedimento</th>
-                    <th>Afecta a</th>
-                    <th>Severidad</th>
+                    <th class="d-none d-lg-table-cell">Afecta a</th>
+                    <th class="d-none d-lg-table-cell">Severidad</th>
                     <th>Estado</th>
-                    <th>Reportó</th>
-                    <th>Responsable</th>
-                    <th>Días abierto</th>
+                    <th class="d-none d-lg-table-cell">Reportó</th>
+                    <th class="d-none d-lg-table-cell">Responsable</th>
+                    <th class="d-none d-lg-table-cell">Días abierto</th>
                     <th class="text-end">Acción</th>
                 </tr>
             </thead>
@@ -134,12 +134,12 @@
                             <div class="fw-semibold text-dark">@i.Titulo</div>
                             <div class="small text-muted">@i.SprintNombre (@i.ProyectoCodigo)</div>
                         </td>
-                        <td class="small">@i.VinculoEtiqueta</td>
-                        <td><span class="badge @ClaseSeveridad(i.Severidad)">@i.Severidad</span></td>
+                        <td class="small d-none d-lg-table-cell">@i.VinculoEtiqueta</td>
+                        <td class="d-none d-lg-table-cell"><span class="badge @ClaseSeveridad(i.Severidad)">@i.Severidad</span></td>
                         <td><span class="badge @ClaseEstado(i.Estado)">@i.Estado</span></td>
-                        <td class="small">@i.ReportadoPorNombre</td>
-                        <td class="small">@(i.ResponsableNombre ?? "Sin asignar")</td>
-                        <td>
+                        <td class="small d-none d-lg-table-cell">@i.ReportadoPorNombre</td>
+                        <td class="small d-none d-lg-table-cell">@(i.ResponsableNombre ?? "Sin asignar")</td>
+                        <td class="d-none d-lg-table-cell">
                             <span class="@(i.SuperaAlerta ? "text-danger fw-semibold" : "text-muted")">
                                 @i.DiasAbierto
                                 @if (i.SuperaAlerta)
