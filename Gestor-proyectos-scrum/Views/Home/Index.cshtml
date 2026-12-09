@@ -1,0 +1,1610 @@
+@using System.Text.Json
+@model SeleccionProyectoActivoViewModel
+@inject Gestor_proyectos_scrum.Services.UsuarioActual UsuarioActual
+@{
+    ViewData["Title"] = "Dashboard";
+
+    var dash = Model.Dashboard;
+    var sprint = dash?.SprintActual;
+    var salud = dash?.SaludProyecto;
+
+    var nombreSaludo = string.IsNullOrWhiteSpace(UsuarioActual.Nombre)
+        ? "a SCRUM Manager"
+        : UsuarioActual.Nombre;
+
+    string ClaseEstadoProyecto(string? estado) => estado switch
+    {
+        "Activo" => "project-status-activo",
+        "Planificado" => "project-status-planificado",
+        "En pausa" => "project-status-pausa",
+        _ => "project-status-cerrado"
+    };
+
+    string ClaseBadgeEstadoTarea(string? estado) => estado switch
+    {
+        "Finalizado" => "status-badge-select status-finalizado",
+        "En revisión" => "status-badge-select status-revision",
+        "En progreso" => "status-badge-select status-progreso",
+        _ => "status-badge-select status-pendiente"
+    };
+
+    string IconoTipoReunion(string? tipo) => tipo switch
+    {
+        "Diaria" => "bi-sun",
+        "Refinamiento" => "bi-sliders2-vertical",
+        "Planificación" => "bi-calendar2-week",
+        "Revisión" => "bi-easel2",
+        "Retrospectiva" => "bi-chat-square-heart",
+        _ => "bi-calendar-event"
+    };
+
+    var jsonOpciones = new JsonSerializerOptions
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
+    };
+
+    var payloadGraficos = dash is null
+        ? null
+        : JsonSerializer.Serialize(new
+        {
+            burndown = dash.Burndown,
+            avanceSemanal = dash.AvanceSemanal,
+            velocidadHistorica = dash.VelocidadHistorica,
+            cargaDesarrolladores = dash.CargaDesarrolladores,
+            tareasEstado = sprint is null ? null : new
+            {
+                pendientes = sprint.TareasPendientes,
+                enProgreso = sprint.TareasEnProgreso,
+                enRevision = sprint.TareasEnRevision,
+                finalizadas = sprint.TareasFinalizadas,
+                total = sprint.TotalTareas,
+                avancePonderado = sprint.PorcentajeAvancePonderadoEntero
+            }
+        }, jsonOpciones);
+}
+
+@section Styles {
+    <link rel="stylesheet" href="~/css/modulos-rodrigo.css" asp-append-version="true" />
+}
+
+@await Html.PartialAsync("_BarraPerfilPruebas")
+
+<!-- Encabezado de Página -->
+<div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-3">
+    <div>
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <h1 class="page-title mb-0">Dashboard e Indicadores</h1>
+            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">HU-10</span>
+            @if (dash is not null)
+            {
+                <span class="badge bg-light text-dark border fw-semibold">@dash.ProyectoCodigo · @dash.ProyectoNombre</span>
+                <span class="project-status-badge @ClaseEstadoProyecto(dash.ProyectoEstado)">
+                    <span class="status-dot"></span>
+                    <span>@dash.ProyectoEstado</span>
+                </span>
+            }
+        </div>
+        <p class="page-subtitle mb-0 mt-1">
+            Centro de mando ejecutivo con métricas en tiempo real, curva Burndown y trazabilidad de checkpoints.
+        </p>
+    </div>
+
+    @if (dash is { TieneSprints: true })
+    {
+        <form method="get" asp-controller="Home" asp-action="Index" class="d-flex align-items-center gap-2 sprint-selector-pill shadow-sm">
+            <label for="selectorSprintHeader" class="small text-muted fw-semibold mb-0 text-nowrap">
+                <i class="bi bi-funnel-fill me-1 text-primary"></i>Sprint analizado:
+            </label>
+            <select id="selectorSprintHeader"
+                    name="idSprint"
+                    class="form-select form-select-sm border-0 bg-transparent fw-semibold text-dark py-0 pe-4"
+                    style="min-width: 190px;"
+                    onchange="this.form.submit()"
+                    aria-label="Seleccionar Sprint a analizar">
+                @foreach (var op in dash.SprintsProyecto)
+                {
+                    <option value="@op.IdSprint" selected="@(sprint?.IdSprint == op.IdSprint)">
+                        @op.Nombre (@op.Estado)
+                    </option>
+                }
+            </select>
+        </form>
+    }
+</div>
+
+<!-- ========================================================================= -->
+<!-- HERO / BANNER DE BIENVENIDA (Corregido: contraste oscuro puro sin parches -->
+<!-- blancos, con estilos inline de respaldo + clases dedicadas)               -->
+<!-- ========================================================================= -->
+<div class="dashboard-hero p-4 p-lg-5 mb-4 rounded-4 shadow-sm position-relative overflow-hidden"
+     style="background: radial-gradient(circle at 88% 18%, rgba(99, 102, 241, 0.36) 0%, transparent 46%), linear-gradient(135deg, #0f172a 0%, #1e1b4b 52%, #312e81 100%); color: #ffffff;">
+    <div class="row align-items-center g-4">
+        <div class="col-lg-8">
+            <!-- Chips superiores translúcidos (sin bg-white que tapaba en blanco) -->
+            <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+                <span class="dashboard-hero-chip"
+                      style="background-color: rgba(99, 102, 241, 0.26); border: 1px solid rgba(165, 180, 252, 0.38); color: #e0e7ff;">
+                    <i class="bi bi-stars me-1" style="color: #38bdf8;"></i>
+                    <span>Panel Ejecutivo SCRUM</span>
+                </span>
+
+                @if (!string.IsNullOrWhiteSpace(UsuarioActual.Rol))
+                {
+                    <span class="dashboard-hero-chip"
+                          style="background-color: rgba(16, 185, 129, 0.20); border: 1px solid rgba(110, 231, 183, 0.35); color: #d1fae5;">
+                        <i class="bi bi-person-check-fill me-1"></i>
+                        <span>@UsuarioActual.Rol</span>
+                    </span>
+                }
+
+                @if (dash is not null)
+                {
+                    <span class="dashboard-hero-chip"
+                          style="background-color: rgba(15, 23, 42, 0.45); border: 1px solid rgba(255, 255, 255, 0.20); color: #cbd5e1;">
+                        <i class="bi bi-calendar3 me-1"></i>
+                        <span>@dash.ProyectoFechaInicio.ToString("dd/MM/yyyy") &ndash; @dash.ProyectoFechaFin.ToString("dd/MM/yyyy")</span>
+                    </span>
+                }
+            </div>
+
+            <h2 class="fw-bold mb-2 text-white" style="font-size: clamp(1.55rem, 2.5vw, 2.2rem); letter-spacing: -0.02em;">
+                Bienvenido, @nombreSaludo
+            </h2>
+
+            @if (dash is not null)
+            {
+                <p class="mb-2" style="color: rgba(226, 232, 240, 0.92); font-size: 1rem; max-width: 680px;">
+                    Proyecto activo: <strong class="text-white">@dash.ProyectoNombre (@dash.ProyectoCodigo)</strong> &mdash; @dash.ProyectoDescripcion
+                </p>
+
+                <div class="d-flex flex-wrap align-items-center gap-3 small mb-4" style="color: rgba(203, 213, 225, 0.85);">
+                    <span>
+                        <i class="bi bi-person-workspace me-1" style="color: #a5b4fc;"></i>
+                        Product Owner: <strong class="text-white">@(dash.ProductOwnerNombre ?? "Sin asignar")</strong>
+                    </span>
+                    <span class="opacity-50">|</span>
+                    <span>
+                        <i class="bi bi-shield-check me-1" style="color: #6ee7b7;"></i>
+                        Scrum Master: <strong class="text-white">@(dash.ScrumMasterNombre ?? "Sin asignar")</strong>
+                    </span>
+                </div>
+
+                <!-- Botones de acción rápida oscuros/translúcidos de alto contraste -->
+                <div class="d-flex flex-wrap gap-2">
+                    <a asp-controller="Sprints" asp-action="Index"
+                       class="btn btn-sm px-3 py-2 fw-semibold text-white d-inline-flex align-items-center gap-1 shadow-sm"
+                       style="background-color: #4f46e5; border: 1px solid #818cf8;">
+                        <i class="bi bi-arrow-repeat"></i>
+                        <span>Gestión de Sprints</span>
+                    </a>
+                    <a asp-controller="Tareas" asp-action="Index" asp-route-idSprint="@sprint?.IdSprint"
+                       class="btn btn-sm px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 dashboard-hero-btn"
+                       style="background-color: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.24); color: #f8fafc;">
+                        <i class="bi bi-card-checklist"></i>
+                        <span>Sprint Backlog</span>
+                    </a>
+                    <a asp-controller="Planificacion" asp-action="Index"
+                       class="btn btn-sm px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 dashboard-hero-btn"
+                       style="background-color: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.24); color: #f8fafc;">
+                        <i class="bi bi-calendar2-week"></i>
+                        <span>Planificación</span>
+                    </a>
+                    <a asp-controller="Backlog" asp-action="Index"
+                       class="btn btn-sm px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 dashboard-hero-btn"
+                       style="background-color: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.24); color: #f8fafc;">
+                        <i class="bi bi-journal-text"></i>
+                        <span>Product Backlog</span>
+                    </a>
+                    <a asp-controller="Avance" asp-action="Index" asp-route-idSprint="@sprint?.IdSprint"
+                       class="btn btn-sm px-3 py-2 fw-medium d-inline-flex align-items-center gap-1 dashboard-hero-btn"
+                       style="background-color: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.24); color: #f8fafc;">
+                        <i class="bi bi-graph-up-arrow"></i>
+                        <span>Avance Detallado</span>
+                    </a>
+                </div>
+            }
+            else
+            {
+                <p class="mb-0" style="color: rgba(226, 232, 240, 0.90); font-size: 1.03rem; max-width: 640px;">
+                    Elige abajo con qué proyecto vas a trabajar. Backlog, Sprints, Planificación, Tareas y todos los indicadores gráficos usarán ese proyecto activo.
+                </p>
+            }
+        </div>
+
+        <!-- Tarjeta HUD lateral del Sprint en el Hero (oscura translúcida, nunca blanca) -->
+        <div class="col-lg-4">
+            <div class="p-3 p-xl-4 rounded-4 dashboard-hero-glass text-start w-100"
+                 style="background-color: rgba(15, 23, 42, 0.52); border: 1px solid rgba(165, 180, 252, 0.26); color: #ffffff;">
+                @if (sprint is not null)
+                {
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
+                        <span class="small text-uppercase fw-semibold" style="color: #a5b4fc; font-size: 0.72rem; letter-spacing: 0.06em;">
+                            Iteración Analizada
+                        </span>
+                        <span class="badge rounded-pill @(sprint.Estado == "Activo" ? "bg-success" : sprint.Estado == "Cerrado" ? "bg-secondary" : "bg-warning text-dark")" style="font-size: 0.7rem;">
+                            @sprint.Estado
+                        </span>
+                    </div>
+
+                    <div class="fs-4 fw-bold text-white mb-2">@sprint.Nombre</div>
+
+                    <div class="d-flex justify-content-between align-items-baseline small mb-1">
+                        <span style="color: #cbd5e1;">Avance ponderado</span>
+                        <span class="fs-5 fw-bold" style="color: #38bdf8;">@sprint.AvancePonderado.ToString("0.#")%</span>
+                    </div>
+
+                    <div class="progress mb-3" style="height: 8px; background-color: rgba(255, 255, 255, 0.16);">
+                        <div class="progress-bar bg-info"
+                             role="progressbar"
+                             style="width: @(sprint.PorcentajeAvancePonderadoEntero)%;"
+                             aria-valuenow="@sprint.PorcentajeAvancePonderadoEntero"
+                             aria-valuemin="0"
+                             aria-valuemax="100"></div>
+                    </div>
+
+                    <div class="row g-2 text-center mb-2">
+                        <div class="col-6">
+                            <div class="p-2 rounded-3" style="background-color: rgba(255, 255, 255, 0.07);">
+                                <div class="fw-bold text-white small">@sprint.PuntosCompletados / @sprint.PuntosComprometidos pts</div>
+                                <div style="font-size: 0.7rem; color: #94a3b8;">Story Points</div>
+                            </div>
+                        </div>
+                        <div class="col-6">
+                            <div class="p-2 rounded-3" style="background-color: rgba(255, 255, 255, 0.07);">
+                                <div class="fw-bold text-white small">@sprint.TareasFinalizadas / @sprint.TotalTareas</div>
+                                <div style="font-size: 0.7rem; color: #94a3b8;">Tareas 100%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="small pt-1 d-flex align-items-center justify-content-between" style="color: #cbd5e1; font-size: 0.8rem;">
+                        @if (sprint.Estado == "Activo")
+                        {
+                            <span><i class="bi bi-clock-history me-1 text-info"></i>Día @sprint.DiasTranscurridos de @sprint.DiasTotales</span>
+                            <span class="fw-semibold text-white">Quedan @sprint.DiasRestantes d</span>
+                        }
+                        else if (sprint.Estado == "Cerrado")
+                        {
+                            <span><i class="bi bi-archive me-1"></i>Cerrado</span>
+                            <span>@sprint.FechaInicio.ToString("dd/MM") &ndash; @sprint.FechaFin.ToString("dd/MM/yyyy")</span>
+                        }
+                        else
+                        {
+                            <span><i class="bi bi-calendar-event me-1 text-warning"></i>Planificado</span>
+                            <span>Inicia @sprint.FechaInicio.ToString("dd/MM/yyyy")</span>
+                        }
+                    </div>
+                }
+                else if (Model.IdProyectoActivo.HasValue)
+                {
+                    <div class="small text-uppercase fw-semibold mb-1" style="color: #a5b4fc; font-size: 0.72rem;">Estado de Iteración</div>
+                    <div class="fs-5 fw-bold text-white mb-2">Sin Sprints registrados</div>
+                    <p class="small mb-0" style="color: #cbd5e1;">
+                        Asigna la capacidad de los desarrolladores y crea el primer Sprint para habilitar la curva Burndown.
+                    </p>
+                }
+                else
+                {
+                    <div class="small text-uppercase fw-semibold mb-1" style="color: #a5b4fc; font-size: 0.72rem;">Proyecto Activo</div>
+                    <div class="fs-5 fw-bold text-white mb-2">Pendiente de selección</div>
+                    <p class="small mb-0" style="color: #cbd5e1;">
+                        Selecciona uno de tus proyectos abajo para desplegar todos los indicadores del equipo.
+                    </p>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 1. Selección de Proyecto Activo (Existente - Intacto) -->
+@await Html.PartialAsync("_SeleccionProyectoActivo", Model)
+
+<!-- Barra rápida de navegación interna del Dashboard -->
+@if (dash is not null)
+{
+    <div class="d-flex align-items-center gap-2 flex-wrap mb-4">
+        <span class="small text-muted fw-semibold me-1"><i class="bi bi-compass me-1"></i>Ir a sección:</span>
+        <a href="#sec-salud" class="dashboard-quick-pill"><i class="bi bi-activity"></i> Salud del Equipo</a>
+        <a href="#sec-iteracion" class="dashboard-quick-pill"><i class="bi bi-bullseye"></i> Sprint y Semáforo</a>
+        <a href="#sec-graficos" class="dashboard-quick-pill"><i class="bi bi-graph-down"></i> Gráficos Chart.js</a>
+        <a href="#sec-desarrolladores" class="dashboard-quick-pill"><i class="bi bi-people"></i> Carga por Desarrollador</a>
+        <a href="#sec-historias" class="dashboard-quick-pill"><i class="bi bi-journal-check"></i> Avance Historias</a>
+        <a href="#sec-riesgos" class="dashboard-quick-pill"><i class="bi bi-shield-exclamation"></i> Tareas en Riesgo</a>
+        <a href="#sec-actividad" class="dashboard-quick-pill"><i class="bi bi-clock-history"></i> Checkpoints y Ceremonias</a>
+    </div>
+}
+
+<!-- 2. Alertas del Proyecto con Modal de Parámetros (Existente - Intacto) -->
+@if (Model.Alertas is not null)
+{
+    @await Html.PartialAsync("_Alertas", Model.Alertas, new ViewDataDictionary(ViewData)
+    {
+        ["IdProyecto"] = Model.IdProyectoActivo,
+        ["PuedeEditar"] = true,
+        ["EsVistaCliente"] = false
+    })
+}
+
+<!-- 3. Impedimentos Asignados al Usuario Actual (Existente - Intacto) -->
+@await Html.PartialAsync("_ImpedimentosAsignados", Model.ImpedimentosAsignados, new ViewDataDictionary(ViewData) { ["EsVistaCliente"] = false })
+
+<!-- 4. Tarjeta de Proyección de Entrega (Existente - Intacta) -->
+@if (Model.Proyeccion is not null)
+{
+    var p = Model.Proyeccion;
+    <div class="card border-0 shadow-sm mb-4">
+        <div class="card-header bg-white border-0 pt-3 pb-0">
+            <h2 class="h5 mb-0"><i class="bi bi-graph-up-arrow me-2"></i>Proyección de entrega &mdash; @Model.ProyectoActivo?.Codigo</h2>
+        </div>
+        <div class="card-body">
+            <div class="row g-3 text-center">
+                <div class="col-6 col-md-3">
+                    <div class="fs-4 fw-bold text-dark">@p.PuntosPendientes</div>
+                    <div class="small text-muted">Puntos pendientes</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="fs-4 fw-bold text-dark">@p.CapacidadPorSprint</div>
+                    <div class="small text-muted">Capacidad / Sprint</div>
+                </div>
+                <div class="col-6 col-md-3">
+                    @if (p.PuntosPendientes <= 0)
+                    {
+                        <div class="fs-4 fw-bold text-success"><i class="bi bi-check-circle"></i></div>
+                        <div class="small text-muted">Sin pendientes</div>
+                    }
+                    else if (!p.TieneCapacidad)
+                    {
+                        <div class="fs-4 fw-bold text-danger">&mdash;</div>
+                        <div class="small text-muted">Sin capacidad definida</div>
+                    }
+                    else
+                    {
+                        <div class="fs-4 fw-bold text-dark">@p.SprintsNecesarios</div>
+                        <div class="small text-muted">Sprints necesarios</div>
+                    }
+                </div>
+                <div class="col-6 col-md-3">
+                    @if (p.FechaEstimadaEntrega.HasValue)
+                    {
+                        <div class="fs-6 fw-bold text-primary">@p.FechaEstimadaEntrega.Value.ToString("dd/MM/yyyy")</div>
+                        <div class="small text-muted">Entrega estimada</div>
+                    }
+                    else
+                    {
+                        <div class="fs-6 fw-bold text-muted">&mdash;</div>
+                        <div class="small text-muted">Entrega estimada</div>
+                    }
+                </div>
+            </div>
+            @if (p.HistoriasSinEstimar > 0)
+            {
+                <p class="small text-muted mt-3 mb-0"><i class="bi bi-info-circle me-1"></i>@p.HistoriasSinEstimar historia(s) sin estimar no se incluyen en esta proyección.</p>
+            }
+            @if (p.PuntosPendientes > 0 && !p.TieneCapacidad)
+            {
+                <p class="small text-danger mt-2 mb-0"><i class="bi bi-exclamation-triangle me-1"></i>Asigna la capacidad de los desarrolladores en Proyectos &rarr; Detalle &rarr; Capacidad y entrega.</p>
+            }
+
+            @if (p.PuntosEstimadosTotal > 0)
+            {
+                <hr class="my-3" />
+                <div class="d-flex justify-content-between align-items-baseline mb-1">
+                    <span class="small fw-semibold text-dark">Avance del proyecto</span>
+                    <span class="small text-muted">@p.PuntosCompletados de @p.PuntosEstimadosTotal pts (@p.PorcentajeCompletado%)</span>
+                </div>
+                <div class="progress" style="height: 10px;">
+                    <div class="progress-bar bg-success" role="progressbar" style="width: @p.PorcentajeCompletado%;"
+                         aria-valuenow="@p.PorcentajeCompletado" aria-valuemin="0" aria-valuemax="100"></div>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+<!-- ========================================================================= -->
+<!-- 5. INDICADORES, GRÁFICOS Y TABLAS HU-10                                   -->
+<!-- ========================================================================= -->
+@if (dash is null || salud is null)
+{
+    @if (!Model.IdProyectoActivo.HasValue && Model.Proyectos.Count > 0)
+    {
+        <div class="card-custom p-4 text-center mb-4">
+            <i class="bi bi-bar-chart-line fs-1 text-primary d-block mb-2"></i>
+            <h2 class="h6 fw-bold text-dark mb-1">Indicadores y gráficos listos para consultar</h2>
+            <p class="small text-muted mb-0">
+                Haz clic en <strong>Trabajar en este proyecto</strong> en cualquiera de tus proyectos de arriba para cargar su salud del equipo, curva Burndown, carga por desarrollador, comparativo semanal y tareas en riesgo.
+            </p>
+        </div>
+    }
+}
+else
+{
+    <!-- 5.1 Salud y Rendimiento del Equipo -->
+    <section id="sec-salud" class="mb-4">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h2 class="dashboard-section-title mb-0">
+                <i class="bi bi-activity text-primary"></i>
+                <span>Salud y Rendimiento del Equipo</span>
+            </h2>
+            <span class="small text-muted">Cadencia configurada: <strong>@dash.DuracionSprintDias días por Sprint</strong></span>
+        </div>
+
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card-custom p-3 h-100 d-flex flex-column justify-content-between">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="text-muted small fw-medium">Sprints Totales</span>
+                            <h3 class="fw-bold text-dark mt-1 mb-0">@salud.SprintsTotales</h3>
+                        </div>
+                        <div class="p-3 bg-primary-subtle text-primary rounded-3">
+                            <i class="bi bi-calendar3-range fs-4"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2 small text-muted">
+                        @salud.SprintsActivos activo(s), @salud.SprintsPlanificados planificado(s), @salud.SprintsCerrados cerrado(s)
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card-custom p-3 h-100 d-flex flex-column justify-content-between">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="text-muted small fw-medium">Puntos Comprometidos</span>
+                            <h3 class="fw-bold text-dark mt-1 mb-0">@(sprint?.PuntosComprometidos ?? 0) pts</h3>
+                        </div>
+                        <div class="p-3 bg-info-subtle text-info rounded-3">
+                            <i class="bi bi-lightning-charge-fill fs-4"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2 small text-muted">
+                        @if (sprint is not null)
+                        {
+                            <span>@sprint.Nombre (@sprint.HorasEstimadas.ToString("0.#") h estimadas)</span>
+                        }
+                        else
+                        {
+                            <span>Sin Sprint seleccionado</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card-custom p-3 h-100 d-flex flex-column justify-content-between">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="text-muted small fw-medium">Velocidad Promedio</span>
+                            <h3 class="fw-bold text-dark mt-1 mb-0">@salud.VelocidadPromedio.ToString("0.#") pts</h3>
+                        </div>
+                        <div class="p-3 bg-warning-subtle text-warning rounded-3">
+                            <i class="bi bi-speedometer2 fs-4"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2 small text-muted">
+                        @(salud.SprintsCerrados > 0
+                            ? $"Promedio real en {salud.SprintsCerrados} Sprint(s) cerrado(s)"
+                            : "Se calcula al cerrar el primer Sprint")
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="card-custom p-3 h-100 d-flex flex-column justify-content-between">
+                    <div class="d-flex align-items-center justify-content-between">
+                        <div>
+                            <span class="text-muted small fw-medium">Desarrolladores</span>
+                            <h3 class="fw-bold text-dark mt-1 mb-0">@salud.TotalDesarrolladores</h3>
+                        </div>
+                        <div class="p-3 bg-success-subtle text-success rounded-3">
+                            <i class="bi bi-people-fill fs-4"></i>
+                        </div>
+                    </div>
+                    <div class="mt-2 small d-flex justify-content-between align-items-center gap-2 flex-wrap">
+                        <span class="text-muted">Capacidad: <strong>@salud.CapacidadEquipoSprint pts/Sprint</strong></span>
+                        <a asp-controller="Proyectos" asp-action="Detalle" asp-route-id="@dash.IdProyecto" asp-route-tab="miembros" class="text-decoration-none text-success fw-semibold">
+                            Ver squad &rarr;
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 5.2 Backlog, Tablero y Ceremonias + Embudo del Product Backlog y Criterios v3 -->
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+            <h2 class="dashboard-section-title mb-0">
+                <i class="bi bi-layers text-primary"></i>
+                <span>Backlog, Tablero, Impedimentos y Ceremonias</span>
+            </h2>
+            <div class="d-flex align-items-center gap-2 flex-wrap">
+                <a asp-controller="Impedimentos" asp-action="Index" class="badge rounded-pill text-decoration-none px-3 py-2 @(salud.ImpedimentosAbiertos > 0 ? "bg-danger-subtle text-danger border border-danger-subtle" : "bg-success-subtle text-success border border-success-subtle")">
+                    <i class="bi bi-cone-striped me-1"></i>
+                    Impedimentos abiertos: @salud.ImpedimentosAbiertos
+                    @if (salud.ImpedimentosCriticosOAltos > 0)
+                    {
+                        <span>(@salud.ImpedimentosCriticosOAltos crítico/alto)</span>
+                    }
+                </a>
+                @if (salud.SesionesPokerAbiertas > 0)
+                {
+                    <a asp-controller="PlanningPoker" asp-action="Index" class="badge rounded-pill bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none px-3 py-2">
+                        <i class="bi bi-suit-spade-fill me-1"></i>
+                        Planning Poker abierto: @salud.SesionesPokerAbiertas
+                    </a>
+                }
+                <a asp-controller="Reuniones" asp-action="Index" class="badge rounded-pill bg-primary-subtle text-primary border border-primary-subtle text-decoration-none px-3 py-2">
+                    <i class="bi bi-calendar-event me-1"></i>
+                    Reuniones programadas: @salud.ReunionesProgramadas
+                </a>
+            </div>
+        </div>
+
+        <div class="row g-3 mb-3">
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="metric-card d-flex align-items-center gap-3">
+                    <div class="metric-card-icon metric-card-icon-indigo"><i class="bi bi-journal-text"></i></div>
+                    <div>
+                        <div class="metric-card-label">Historias registradas</div>
+                        <div class="metric-card-value">@salud.TotalHistoriasBacklog</div>
+                        <div class="metric-card-footnote">@salud.HistoriasTerminadasProyecto terminada(s) (@salud.PorcentajeHistoriasTerminadasProyecto%)</div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="metric-card d-flex align-items-center gap-3">
+                    <div class="metric-card-icon metric-card-icon-amber"><i class="bi bi-star-fill"></i></div>
+                    <div>
+                        <div class="metric-card-label">Historias prioridad alta</div>
+                        <div class="metric-card-value">@salud.HistoriasPrioridadAlta</div>
+                        <div class="metric-card-footnote"><a asp-controller="Backlog" asp-action="Index" class="text-decoration-none text-muted">Ir al Product Backlog &rarr;</a></div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="metric-card d-flex align-items-center gap-3">
+                    <div class="metric-card-icon metric-card-icon-teal"><i class="bi bi-kanban"></i></div>
+                    <div>
+                        <div class="metric-card-label">Tareas en el Sprint</div>
+                        <div class="metric-card-value">@(sprint?.TotalTareas ?? 0)</div>
+                        <div class="metric-card-footnote">
+                            @(sprint is not null
+                                ? $"{sprint.TareasFinalizadas} finalizada(s) · {sprint.TareasEnProgreso} en curso"
+                                : "Sin Sprint activo")
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="col-12 col-sm-6 col-xl-3">
+                <div class="metric-card d-flex align-items-center gap-3">
+                    <div class="metric-card-icon metric-card-icon-rose"><i class="bi bi-chat-square-text"></i></div>
+                    <div>
+                        <div class="metric-card-label">Retrospectivas registradas</div>
+                        <div class="metric-card-value">@salud.RetrospectivasRegistradas</div>
+                        <div class="metric-card-footnote">@salud.ReunionesProgramadas ceremonia(s) programada(s)</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Embudo de Madurez del Product Backlog y Aprobación de Criterios (v3) -->
+        <div class="card-custom p-3">
+            <div class="row g-3 align-items-center">
+                <div class="col-12 col-lg-7">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <span class="small fw-bold text-dark">
+                            <i class="bi bi-funnel text-primary me-1"></i>Estado del Product Backlog (@salud.TotalHistoriasBacklog HU)
+                        </span>
+                        @if (salud.HistoriasSinEstimar > 0)
+                        {
+                            <a asp-controller="PlanningPoker" asp-action="Index" class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle text-decoration-none">
+                                <i class="bi bi-suit-spade me-1"></i>@salud.HistoriasSinEstimar HU sin estimar (Planning Poker)
+                            </a>
+                        }
+                    </div>
+                    <div class="row g-2 text-center">
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="fw-bold text-success">@salud.HistoriasTerminadasProyecto</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Terminadas</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="fw-bold text-primary">@salud.HistoriasEnSprint</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">En Sprint</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="fw-bold text-info">@salud.HistoriasListas</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Listas (Refinadas)</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="p-2 rounded-3 bg-light border">
+                                <div class="fw-bold text-secondary">@salud.HistoriasPendientes</div>
+                                <div class="text-muted" style="font-size: 0.75rem;">Pendientes</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-5 border-start-lg ps-lg-4">
+                    <div class="d-flex justify-content-between align-items-baseline mb-1">
+                        <span class="small fw-bold text-dark">
+                            <i class="bi bi-check2-all text-success me-1"></i>Criterios de Aceptación (Refinamiento)
+                        </span>
+                        <span class="small fw-semibold text-success">@salud.CriteriosAprobados / @salud.CriteriosTotales (@salud.PorcentajeCriteriosAprobados%)</span>
+                    </div>
+                    <div class="progress-thin mb-2">
+                        <div class="progress-bar bg-success" style="width: @(salud.PorcentajeCriteriosAprobados)%; height: 100%;"></div>
+                    </div>
+                    <div class="d-flex flex-wrap gap-2 small text-muted">
+                        <span><i class="bi bi-circle-fill text-success me-1" style="font-size: 0.5rem;"></i>Aprobados: <strong>@salud.CriteriosAprobados</strong></span>
+                        <span><i class="bi bi-circle-fill text-warning me-1" style="font-size: 0.5rem;"></i>Pendientes: <strong>@salud.CriteriosPendientes</strong></span>
+                        @if (salud.CriteriosRechazados > 0)
+                        {
+                            <span class="text-danger"><i class="bi bi-circle-fill text-danger me-1" style="font-size: 0.5rem;"></i>Rechazados: <strong>@salud.CriteriosRechazados</strong></span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5.3 Resumen Ejecutivo del Sprint Analizado + Semáforo SCRUM -->
+    <section id="sec-iteracion" class="card-custom p-4 mb-4">
+        <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3 pb-3 mb-3 border-bottom">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h2 class="h5 fw-bold text-dark mb-0">
+                        <i class="bi bi-bullseye text-primary me-2"></i>
+                        @(sprint is not null ? $"Análisis de Iteración: {sprint.Nombre}" : "Análisis de Iteración")
+                    </h2>
+                    @if (sprint is not null)
+                    {
+                        @if (sprint.Estado == "Activo")
+                        {
+                            <span class="badge bg-success-subtle text-success border border-success-subtle">Activo</span>
+                        }
+                        else if (sprint.Estado == "Planificado")
+                        {
+                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Planificado</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary-subtle text-secondary border border-secondary-subtle">Cerrado</span>
+                        }
+                    }
+                </div>
+                @if (sprint is not null)
+                {
+                    <p class="text-muted small mb-0 mt-1">
+                        <strong>Objetivo:</strong> @sprint.Objetivo ·
+                        <span><i class="bi bi-calendar-range ms-1 me-1"></i>@sprint.FechaInicio.ToString("dd/MM/yyyy") al @sprint.FechaFin.ToString("dd/MM/yyyy")</span>
+                    </p>
+                }
+            </div>
+
+            @if (dash.TieneSprints)
+            {
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <form method="get" asp-controller="Home" asp-action="Index" class="d-flex align-items-center gap-2">
+                        <label for="selectorSprintPanel" class="small text-muted mb-0 text-nowrap">Cambiar Sprint:</label>
+                        <select id="selectorSprintPanel"
+                                name="idSprint"
+                                class="form-select form-select-sm filter-select-scrum"
+                                onchange="this.form.submit()">
+                            @foreach (var op in dash.SprintsProyecto)
+                            {
+                                <option value="@op.IdSprint" selected="@(sprint?.IdSprint == op.IdSprint)">
+                                    @op.Nombre (@op.Estado · @op.FechaInicio.ToString("dd/MM") - @op.FechaFin.ToString("dd/MM"))
+                                </option>
+                            }
+                        </select>
+                    </form>
+                    @if (sprint is not null)
+                    {
+                        <a asp-controller="Sprints" asp-action="Details" asp-route-id="@sprint.IdSprint" class="btn btn-sm btn-outline-primary">
+                            <i class="bi bi-box-arrow-up-right me-1"></i>Detalle Sprint
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (sprint is null)
+        {
+            <div class="dashboard-empty-state">
+                <i class="bi bi-calendar2-plus fs-2 d-block mb-2 text-primary"></i>
+                <div class="fw-semibold text-dark mb-1">Este proyecto aún no tiene Sprints creados</div>
+                <p class="small mb-3">Configura la capacidad del equipo de desarrollo y planifica el primer Sprint para activar todos los indicadores de iteración.</p>
+                <a asp-controller="Sprints" asp-action="Index" class="btn btn-sm btn-primary">
+                    <i class="bi bi-plus-lg me-1"></i>Ir a Gestión de Sprints
+                </a>
+            </div>
+        }
+        else
+        {
+            <!-- Semáforo de Diagnóstico Ejecutivo del Sprint -->
+            var claseSemaforo = dash.NivelSemaforoSprint switch
+            {
+                "Optimo" => "semaforo-optimo",
+                "Atencion" => "semaforo-atencion",
+                "Riesgo" => "semaforo-riesgo",
+                _ => "semaforo-planificado"
+            };
+            var iconoSemaforo = dash.NivelSemaforoSprint switch
+            {
+                "Optimo" => "bi-check-circle-fill",
+                "Atencion" => "bi-exclamation-circle-fill",
+                "Riesgo" => "bi-exclamation-octagon-fill",
+                _ => "bi-info-circle-fill"
+            };
+
+            <div class="dashboard-semaforo @claseSemaforo mb-3">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi @iconoSemaforo fs-5"></i>
+                    <div>
+                        <span class="fw-bold small text-uppercase me-2">@dash.EtiquetaSemaforoSprint:</span>
+                        <span class="small">@dash.MensajeSemaforoSprint</span>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Barras comparativas: Avance Ponderado vs Tiempo Transcurrido + KPIs -->
+            <div class="row g-3 mb-3">
+                <div class="col-12 col-lg-6">
+                    <div class="dashboard-kpi-tile">
+                        <div class="d-flex justify-content-between align-items-baseline mb-1">
+                            <div>
+                                <span class="small fw-semibold text-dark">Avance Ponderado por Esfuerzo</span>
+                                <span class="badge bg-primary-subtle text-primary ms-1" style="font-size: 0.68rem;">vw_AvanceSprint</span>
+                            </div>
+                            <span class="fs-5 fw-bold text-primary">@sprint.AvancePonderado.ToString("0.#")%</span>
+                        </div>
+                        <div class="progress-md mb-2">
+                            <div class="progress-bar @(sprint.PorcentajeAvancePonderadoEntero == 100 ? "bg-success" : "bg-primary")"
+                                 role="progressbar"
+                                 style="width: @(sprint.PorcentajeAvancePonderadoEntero)%; height: 100%;"
+                                 aria-valuenow="@sprint.PorcentajeAvancePonderadoEntero"
+                                 aria-valuemin="0"
+                                 aria-valuemax="100"></div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-baseline small text-muted mb-1">
+                            <span>Tiempo transcurrido del Sprint (Día @sprint.DiasTranscurridos de @sprint.DiasTotales)</span>
+                            <span class="fw-semibold">@sprint.PorcentajeDiasTranscurridos%</span>
+                        </div>
+                        <div class="progress-thin mb-2">
+                            <div class="progress-bar bg-secondary" style="width: @(sprint.PorcentajeDiasTranscurridos)%; height: 100%;"></div>
+                        </div>
+
+                        <div class="d-flex justify-content-between small text-muted">
+                            <span>Promedio simple de tareas: <strong>@sprint.AvanceSimple.ToString("0.#")%</strong></span>
+                            <span>@(sprint.Estado == "Activo" ? $"Quedan {sprint.DiasRestantes} día(s)" : sprint.Estado)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="col-12 col-lg-6">
+                    <div class="row g-2 h-100">
+                        <div class="col-6 col-sm-3">
+                            <div class="dashboard-kpi-tile text-center d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Capacidad</div>
+                                <div class="fw-bold fs-5 @(sprint.SobrepasaCapacidad ? "text-danger" : "text-dark")">
+                                    @sprint.PuntosComprometidos / @sprint.CapacidadPuntos
+                                </div>
+                                <div class="small @(sprint.SobrepasaCapacidad ? "text-danger fw-semibold" : "text-muted")">
+                                    @sprint.PorcentajeCapacidadComprometida% pts
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="dashboard-kpi-tile text-center d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Completados</div>
+                                <div class="fw-bold fs-5 text-success">@sprint.PuntosCompletados pts</div>
+                                <div class="small text-muted">@sprint.PorcentajePuntosCompletados% de @sprint.PuntosComprometidos</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="dashboard-kpi-tile text-center d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Historias</div>
+                                <div class="fw-bold fs-5 text-dark">@sprint.HistoriasTerminadas / @sprint.TotalHistorias</div>
+                                <div class="small text-muted">@sprint.PorcentajeHistoriasTerminadas% terminadas</div>
+                            </div>
+                        </div>
+                        <div class="col-6 col-sm-3">
+                            <div class="dashboard-kpi-tile text-center d-flex flex-column justify-content-center">
+                                <div class="small text-muted">Horas (R / E)</div>
+                                <div class="fw-bold fs-6 text-dark">@sprint.HorasReales.ToString("0.#") / @sprint.HorasEstimadas.ToString("0.#") h</div>
+                                <div class="small @(sprint.DesviacionHoras > 0 ? "text-danger fw-semibold" : "text-muted")">
+                                    @(sprint.HorasEstimadas <= 0
+                                        ? "Sin estimar"
+                                        : sprint.DesviacionHoras > 0
+                                            ? $"+{sprint.DesviacionHoras:0.#} h sobre est."
+                                            : $"{sprint.PorcentajeHorasConsumidas}% consumido")
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Desglose rápido de tareas por estado -->
+            <div class="row g-2">
+                <div class="col-6 col-md-3">
+                    <div class="p-2 px-3 rounded-3 bg-light border-start border-4 border-warning d-flex justify-content-between align-items-center">
+                        <span class="small text-muted fw-medium">Pendientes</span>
+                        <span class="fw-bold text-dark">@sprint.TareasPendientes</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 px-3 rounded-3 bg-light border-start border-4 border-info d-flex justify-content-between align-items-center">
+                        <span class="small text-muted fw-medium">En progreso</span>
+                        <span class="fw-bold text-dark">@sprint.TareasEnProgreso</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 px-3 rounded-3 bg-light border-start border-4 d-flex justify-content-between align-items-center" style="border-left-color: #9333ea !important;">
+                        <span class="small text-muted fw-medium">En revisión</span>
+                        <span class="fw-bold text-dark">@sprint.TareasEnRevision</span>
+                    </div>
+                </div>
+                <div class="col-6 col-md-3">
+                    <div class="p-2 px-3 rounded-3 bg-light border-start border-4 border-success d-flex justify-content-between align-items-center">
+                        <span class="small text-muted fw-medium">Finalizadas</span>
+                        <span class="fw-bold text-success">@sprint.TareasFinalizadas</span>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+
+    <!-- 5.4 Gráficos Interactivos Chart.js -->
+    <section id="sec-graficos">
+        @if (sprint is not null)
+        {
+            <div class="row g-3 mb-4">
+                <div class="col-12 col-xl-8">
+                    <div class="card-custom p-4 h-100">
+                        <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+                            <div>
+                                <h3 class="h6 fw-bold text-dark mb-1">
+                                    <i class="bi bi-graph-down text-primary me-1"></i>
+                                    Gráfico Burndown &mdash; @sprint.Nombre
+                                </h3>
+                                <p class="small text-muted mb-0">
+                                    Curva ideal vs. esfuerzo real restante calculado a partir de los checkpoints inmutables de <code>AvanceTareas</code>.
+                                </p>
+                            </div>
+                            @if (sprint.Estado == "Activo")
+                            {
+                                <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">
+                                    <i class="bi bi-broadcast me-1"></i>Corte al día actual
+                                </span>
+                            }
+                        </div>
+
+                        @if (!dash.TieneBurndown)
+                        {
+                            <div class="dashboard-empty-state">
+                                <i class="bi bi-graph-down fs-2 d-block mb-2"></i>
+                                <div class="fw-semibold text-dark mb-1">Sin datos suficientes para el Burndown Chart</div>
+                                <p class="small mb-0">Compromete historias con puntos o registra tareas con esfuerzo en este Sprint para generar la curva.</p>
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="dashboard-chart-box" data-hu10-chart-container>
+                                <canvas id="chartBurndown" aria-label="Gráfico Burndown del Sprint" role="img"></canvas>
+                            </div>
+                        }
+                    </div>
+                </div>
+
+                <div class="col-12 col-xl-4">
+                    <div class="card-custom p-4 h-100">
+                        <div class="mb-3">
+                            <h3 class="h6 fw-bold text-dark mb-1">
+                                <i class="bi bi-pie-chart-fill text-primary me-1"></i>
+                                Estado de Tareas del Sprint
+                            </h3>
+                            <p class="small text-muted mb-0">
+                                Proporción actual de las @sprint.TotalTareas tarea(s) de @sprint.Nombre.
+                            </p>
+                        </div>
+
+                        @if (sprint.TotalTareas == 0)
+                        {
+                            <div class="dashboard-empty-state">
+                                <i class="bi bi-card-checklist fs-2 d-block mb-2"></i>
+                                <div class="fw-semibold text-dark mb-1">Sin tareas en el Sprint</div>
+                                <p class="small mb-2">Aún no se han desglosado tareas técnicas para las historias de este Sprint.</p>
+                                @if (sprint.Estado != "Cerrado" && sprint.TotalHistorias > 0)
+                                {
+                                    <a asp-controller="Tareas" asp-action="Create" asp-route-idSprint="@sprint.IdSprint" class="btn btn-sm btn-outline-primary">
+                                        <i class="bi bi-plus-circle me-1"></i>Crear tarea
+                                    </a>
+                                }
+                            </div>
+                        }
+                        else
+                        {
+                            <div class="dashboard-chart-box" data-hu10-chart-container>
+                                <canvas id="chartEstadosTareas" aria-label="Distribución de tareas por estado" role="img"></canvas>
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+        }
+
+        <div class="row g-3 mb-4">
+            <div class="col-12 col-lg-6">
+                <div class="card-custom p-4 h-100">
+                    <div class="mb-3">
+                        <h3 class="h6 fw-bold text-dark mb-1">
+                            <i class="bi bi-bar-chart-steps text-primary me-1"></i>
+                            Comparativo de Avance Semanal @(sprint is not null ? $"({sprint.Nombre})" : "")
+                        </h3>
+                        <p class="small text-muted mb-0">
+                            Puntos de esfuerzo ganados por semana y % acumulado desde <code>vw_AvanceSemanal</code>.
+                        </p>
+                    </div>
+
+                    @if (!dash.TieneAvanceSemanal)
+                    {
+                        <div class="dashboard-empty-state">
+                            <i class="bi bi-calendar-week fs-2 d-block mb-2"></i>
+                            <div class="fw-semibold text-dark mb-1">Sin checkpoints semanales todavía</div>
+                            <p class="small mb-0">Cuando el equipo registre avances en las tareas del Sprint, aquí se mostrará la evolución semana a semana.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="dashboard-chart-box-sm" data-hu10-chart-container>
+                            <canvas id="chartAvanceSemanal" aria-label="Comparativo semanal de avance" role="img"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-6">
+                <div class="card-custom p-4 h-100">
+                    <div class="mb-3">
+                        <h3 class="h6 fw-bold text-dark mb-1">
+                            <i class="bi bi-speedometer text-primary me-1"></i>
+                            Velocidad Histórica por Sprint (@dash.ProyectoCodigo)
+                        </h3>
+                        <p class="small text-muted mb-0">
+                            Comparación cronológica de capacidad, puntos comprometidos y puntos completados.
+                        </p>
+                    </div>
+
+                    @if (!dash.TieneVelocidadHistorica)
+                    {
+                        <div class="dashboard-empty-state">
+                            <i class="bi bi-bar-chart fs-2 d-block mb-2"></i>
+                            <div class="fw-semibold text-dark mb-1">Sin historial de Sprints</div>
+                            <p class="small mb-0">No existen iteraciones registradas en este proyecto todavía.</p>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="dashboard-chart-box-sm" data-hu10-chart-container>
+                            <canvas id="chartVelocidadHistorica" aria-label="Velocidad histórica por Sprint" role="img"></canvas>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </section>
+
+    <!-- 5.5 Carga de Trabajo y Desempeño por Desarrollador del Squad -->
+    <section id="sec-desarrolladores" class="card-custom overflow-hidden mb-4">
+        <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white">
+            <div>
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h3 class="mb-0 fw-bold fs-6 text-dark">
+                        <i class="bi bi-people-fill text-primary me-1"></i>
+                        Carga de Trabajo y Rendimiento por Desarrollador @(sprint is not null ? $"— {sprint.Nombre}" : "")
+                    </h3>
+                    <span class="badge bg-success-subtle text-success rounded-pill">@dash.CargaDesarrolladores.Count integrante(s)</span>
+                </div>
+                <small class="text-muted">Esfuerzo asignado frente a la capacidad individual por Sprint (<code>ProyectoMiembros.CapacidadPuntosSprint</code>).</small>
+            </div>
+            <a asp-controller="Proyectos" asp-action="Detalle" asp-route-id="@dash.IdProyecto" asp-route-tab="capacidad" class="btn btn-sm btn-outline-secondary">
+                <i class="bi bi-sliders me-1"></i>Ajustar capacidad
+            </a>
+        </div>
+
+        @if (dash.CargaDesarrolladores.Count == 0)
+        {
+            <div class="p-4 text-center text-muted">
+                <i class="bi bi-person-plus fs-2 d-block mb-2"></i>
+                <div class="fw-semibold text-dark mb-1">Sin desarrolladores asignados al proyecto</div>
+                <p class="small mb-2">Agrega desarrolladores en el detalle del proyecto para distribuir las tareas del Sprint.</p>
+                <a asp-controller="Proyectos" asp-action="Detalle" asp-route-id="@dash.IdProyecto" asp-route-tab="miembros" class="btn btn-sm btn-outline-primary">
+                    Gestionar miembros
+                </a>
+            </div>
+        }
+        else
+        {
+            <div class="p-3 p-lg-4">
+                <div class="row g-4 align-items-center">
+                    <div class="col-12 col-xl-5">
+                        <div class="dashboard-chart-box-sm" data-hu10-chart-container>
+                            <canvas id="chartCargaDesarrolladores" aria-label="Carga vs capacidad por desarrollador" role="img"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="col-12 col-xl-7">
+                        <div class="row g-3">
+                            @foreach (var dev in dash.CargaDesarrolladores)
+                            {
+                                <div class="col-12 col-md-6">
+                                    <div class="border rounded-3 p-3 h-100 bg-white @(dev.Sobrecargado ? "border-danger-subtle" : "")">
+                                        <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+                                            <div class="d-flex align-items-center gap-2 min-w-0">
+                                                <span class="avatar-circle avatar-role-dev">@dev.Iniciales</span>
+                                                <div class="text-truncate">
+                                                    <div class="fw-bold text-dark small text-truncate">@dev.NombreCompleto</div>
+                                                    <div class="text-muted text-truncate" style="font-size: 0.73rem;">@dev.Correo</div>
+                                                </div>
+                                            </div>
+                                            @if (dev.Sobrecargado)
+                                            {
+                                                <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Sobrecarga</span>
+                                            }
+                                            else if (dev.TareasBloqueadas > 0)
+                                            {
+                                                <span class="badge badge-bloqueada">@dev.TareasBloqueadas bloq.</span>
+                                            }
+                                        </div>
+
+                                        <div class="d-flex justify-content-between small mb-1">
+                                            <span class="text-muted">Esfuerzo / Capacidad:</span>
+                                            <span class="fw-semibold @(dev.Sobrecargado ? "text-danger" : "text-dark")">
+                                                @dev.PuntosEsfuerzoAsignados / @dev.CapacidadPuntosSprint pts
+                                            </span>
+                                        </div>
+                                        <div class="progress-thin mb-2">
+                                            <div class="progress-bar @(dev.Sobrecargado ? "bg-danger" : "bg-info")"
+                                                 style="width: @(dev.PorcentajeCargaCapacidad)%; height: 100%;"></div>
+                                        </div>
+
+                                        <div class="d-flex justify-content-between small mb-1">
+                                            <span class="text-muted">Avance de sus tareas:</span>
+                                            <span class="fw-bold text-primary">@dev.AvancePonderado.ToString("0.#")%</span>
+                                        </div>
+                                        <div class="progress-thin mb-2">
+                                            <div class="progress-bar @(dev.PorcentajeAvanceEntero == 100 && dev.TareasAsignadas > 0 ? "bg-success" : "bg-primary")"
+                                                 style="width: @(dev.PorcentajeAvanceEntero)%; height: 100%;"></div>
+                                        </div>
+
+                                        <div class="d-flex justify-content-between align-items-center small text-muted pt-1 border-top" style="font-size: 0.76rem;">
+                                            <span><strong>@dev.TareasFinalizadas</strong>/@dev.TareasAsignadas tareas fin.</span>
+                                            <span>@dev.HorasReales.ToString("0.#") / @dev.HorasEstimadas.ToString("0.#") h</span>
+                                        </div>
+                                    </div>
+                                </div>
+                            }
+                        </div>
+                    </div>
+                </div>
+            </div>
+        }
+    </section>
+
+    <!-- 5.6 Tabla / Tarjetas de Avance por Historia de Usuario del Sprint (vw_AvanceHistoria) -->
+    @if (sprint is not null)
+    {
+        <section id="sec-historias" class="card-custom overflow-hidden mb-4">
+            <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h3 class="mb-0 fw-bold fs-6 text-dark">
+                        <i class="bi bi-journal-check text-primary me-1"></i>
+                        Avance por Historia de Usuario &mdash; @sprint.Nombre
+                    </h3>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill">@dash.AvanceHistorias.Count historia(s)</span>
+                </div>
+                <a asp-controller="Avance" asp-action="Index" asp-route-idSprint="@sprint.IdSprint" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-list-nested me-1"></i>Ver desglose por tarea
+                </a>
+            </div>
+
+            @if (dash.AvanceHistorias.Count == 0)
+            {
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-inbox fs-2 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark mb-1">Sin historias comprometidas en @sprint.Nombre</div>
+                    <p class="small mb-2">Puedes comprometer historias listas desde el módulo de Planificación del Sprint.</p>
+                    <a asp-controller="Planificacion" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                        Ir a Planificación
+                    </a>
+                </div>
+            }
+            else
+            {
+                var sumaEstimacion = dash.AvanceHistorias.Sum(x => x.Estimacion);
+                var sumaTareas = dash.AvanceHistorias.Sum(x => x.TotalTareas);
+                var sumaEsfuerzo = dash.AvanceHistorias.Sum(x => x.PuntosTotales);
+                var sumaHorasReales = dash.AvanceHistorias.Sum(x => x.HorasReales);
+                var sumaHorasEst = dash.AvanceHistorias.Sum(x => x.HorasEstimadas);
+
+                <div class="table-responsive d-none d-md-block">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Código</th>
+                                <th>Historia de Usuario</th>
+                                <th>Prioridad</th>
+                                <th>Story Pts</th>
+                                <th>Tareas y Esfuerzo</th>
+                                <th>Horas (Real / Est.)</th>
+                                <th style="min-width: 190px;">Avance Ponderado</th>
+                                <th>Resultado</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var h in dash.AvanceHistorias)
+                            {
+                                <tr>
+                                    <td>
+                                        <span class="badge bg-primary text-white px-2 py-1">@h.Codigo</span>
+                                    </td>
+                                    <td>
+                                        <div class="fw-semibold text-dark">@h.Quiero</div>
+                                    </td>
+                                    <td>
+                                        @if (h.Prioridad == "Alta")
+                                        {
+                                            <span class="badge bg-danger-subtle text-danger border border-danger-subtle">Alta</span>
+                                        }
+                                        else if (h.Prioridad == "Media")
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">Media</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle">Baja</span>
+                                        }
+                                    </td>
+                                    <td>
+                                        <span class="fw-bold text-dark">@h.Estimacion pts</span>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold text-dark">@h.TotalTareas tarea(s)</div>
+                                        <small class="text-muted">@h.PuntosTotales pts esfuerzo</small>
+                                    </td>
+                                    <td>
+                                        <div class="small fw-semibold @(h.DesviacionHoras > 0 ? "text-danger" : "text-dark")">
+                                            @h.HorasReales.ToString("0.#") / @h.HorasEstimadas.ToString("0.#") h
+                                        </div>
+                                        @if (h.DesviacionHoras > 0)
+                                        {
+                                            <small class="text-danger">+@h.DesviacionHoras.ToString("0.#") h</small>
+                                        }
+                                    </td>
+                                    <td>
+                                        <div class="d-flex justify-content-between small mb-1">
+                                            <span class="fw-bold text-primary">@h.AvancePonderado.ToString("0.#")%</span>
+                                            <span class="text-muted">Simple: @h.AvanceSimple.ToString("0.#")%</span>
+                                        </div>
+                                        <div class="progress-thin">
+                                            <div class="progress-bar @(h.PorcentajeBarra == 100 ? "bg-success" : "bg-primary")"
+                                                 role="progressbar"
+                                                 style="width: @(h.PorcentajeBarra)%; height: 100%;"></div>
+                                        </div>
+                                    </td>
+                                    <td>
+                                        @if (h.Resultado == "Terminada")
+                                        {
+                                            <span class="badge bg-success-subtle text-success border border-success-subtle">Terminada</span>
+                                        }
+                                        else if (h.Resultado == "Comprometida")
+                                        {
+                                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle">Comprometida</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">@h.Resultado</span>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                        <tfoot class="bg-light border-top">
+                            <tr class="small fw-semibold">
+                                <td colspan="3" class="text-muted">Totales consolidados de @sprint.Nombre</td>
+                                <td class="text-dark">@sumaEstimacion pts</td>
+                                <td class="text-dark">@sumaTareas tarea(s) (@sumaEsfuerzo pts esf.)</td>
+                                <td class="text-dark">@sumaHorasReales.ToString("0.#") / @sumaHorasEst.ToString("0.#") h</td>
+                                <td class="text-primary">Global: @sprint.AvancePonderado.ToString("0.#")% (Simple: @sprint.AvanceSimple.ToString("0.#")%)</td>
+                                <td class="text-success">@sprint.HistoriasTerminadas / @sprint.TotalHistorias fin.</td>
+                            </tr>
+                        </tfoot>
+                    </table>
+                </div>
+
+                <!-- Vista móvil de historias (HU-12) -->
+                <div class="d-md-none p-3 d-flex flex-column gap-3">
+                    @foreach (var h in dash.AvanceHistorias)
+                    {
+                        <div class="border rounded-3 p-3">
+                            <div class="d-flex justify-content-between align-items-center mb-1">
+                                <span class="badge bg-primary text-white">@h.Codigo</span>
+                                <span class="badge @(h.Resultado == "Terminada" ? "bg-success-subtle text-success" : "bg-primary-subtle text-primary")">@h.Resultado</span>
+                            </div>
+                            <div class="fw-semibold text-dark small mb-2">@h.Quiero</div>
+                            <div class="d-flex flex-wrap gap-2 small text-muted mb-2">
+                                <span><strong>@h.Estimacion</strong> pts</span>
+                                <span>·</span>
+                                <span>@h.TotalTareas tarea(s)</span>
+                                <span>·</span>
+                                <span>@h.HorasReales.ToString("0.#")/@h.HorasEstimadas.ToString("0.#") h</span>
+                            </div>
+                            <div class="d-flex justify-content-between small mb-1">
+                                <span class="fw-bold text-primary">Ponderado: @h.AvancePonderado.ToString("0.#")%</span>
+                                <span class="text-muted">Simple: @h.AvanceSimple.ToString("0.#")%</span>
+                            </div>
+                            <div class="progress-thin">
+                                <div class="progress-bar @(h.PorcentajeBarra == 100 ? "bg-success" : "bg-primary")"
+                                     role="progressbar"
+                                     style="width: @(h.PorcentajeBarra)%; height: 100%;"></div>
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+
+        <!-- 5.7 Monitoreo de Tareas Abiertas y en Riesgo del Sprint Activo (vw_AlertasTareas) -->
+        <section id="sec-riesgos" class="card-custom overflow-hidden mb-4">
+            <div class="p-3 border-bottom d-flex flex-wrap align-items-center justify-content-between gap-2 bg-white">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
+                    <h3 class="mb-0 fw-bold fs-6 text-dark">
+                        <i class="bi bi-shield-exclamation text-warning me-1"></i>
+                        Monitoreo de Tareas en Riesgo del Sprint Activo
+                    </h3>
+                    @if (dash.TotalTareasConAlertaActiva > 0)
+                    {
+                        <span class="badge bg-danger-subtle text-danger border border-danger-subtle rounded-pill">
+                            @dash.TotalTareasConAlertaActiva requiere(n) atención
+                        </span>
+                    }
+                </div>
+                <a asp-controller="Tareas" asp-action="Index" asp-route-idSprint="@sprint.IdSprint" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-card-checklist me-1"></i>Ir al Sprint Backlog
+                </a>
+            </div>
+
+            @if (sprint.Estado != "Activo")
+            {
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-info-circle fs-3 d-block mb-2"></i>
+                    <div class="fw-semibold text-dark mb-1">Sprint en estado @sprint.Estado</div>
+                    <p class="small mb-0">
+                        La vista de seguimiento operativo en tiempo real (<code>vw_AlertasTareas</code>) monitorea exclusivamente tareas no finalizadas del Sprint <strong>Activo</strong>.
+                    </p>
+                </div>
+            }
+            else if (dash.TareasEnRiesgo.Count == 0)
+            {
+                <div class="p-4 text-center text-muted">
+                    <i class="bi bi-check2-circle fs-2 text-success d-block mb-2"></i>
+                    <div class="fw-semibold text-dark mb-1">Sin tareas pendientes ni bloqueos activos</div>
+                    <p class="small mb-0">Todas las tareas del Sprint activo están finalizadas o aún no se han registrado tareas pendientes.</p>
+                </div>
+            }
+            else
+            {
+                <div class="table-responsive d-none d-md-block">
+                    <table class="table table-custom table-hover mb-0">
+                        <thead>
+                            <tr>
+                                <th>Tarea</th>
+                                <th>Responsable</th>
+                                <th>Estado</th>
+                                <th>% Avance</th>
+                                <th>Último Movimiento</th>
+                                <th>Señales de Riesgo</th>
+                                <th class="text-end">Acción</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach (var t in dash.TareasEnRiesgo)
+                            {
+                                var rowClass = t.Bloqueada || t.Atrasada
+                                    ? "dashboard-risk-row-critical"
+                                    : (t.DiasSinMovimiento >= 3 ? "dashboard-risk-row-warning" : "");
+                                <tr class="@rowClass">
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2">
+                                            <span class="badge bg-light text-dark border">@t.HistoriaCodigo</span>
+                                            <span class="fw-semibold text-dark">@t.Titulo</span>
+                                        </div>
+                                    </td>
+                                    <td class="small text-muted">
+                                        @(string.IsNullOrWhiteSpace(t.ResponsableNombre) ? "Sin asignar" : t.ResponsableNombre)
+                                    </td>
+                                    <td>
+                                        <span class="@ClaseBadgeEstadoTarea(t.Estado)">
+                                            <span class="status-dot"></span>
+                                            <span>@t.Estado</span>
+                                        </span>
+                                    </td>
+                                    <td>
+                                        <div class="d-flex align-items-center gap-2" style="min-width: 110px;">
+                                            <div class="progress-thin flex-grow-1">
+                                                <div class="progress-bar bg-primary" style="width: @(t.PorcentajeAvance)%; height: 100%;"></div>
+                                            </div>
+                                            <span class="small fw-semibold text-dark">@t.PorcentajeAvance%</span>
+                                        </div>
+                                    </td>
+                                    <td class="small text-muted">
+                                        @t.UltimoMovimiento.ToString("dd/MM/yyyy HH:mm")
+                                    </td>
+                                    <td>
+                                        <div class="d-flex flex-wrap gap-1">
+                                            @if (t.Bloqueada)
+                                            {
+                                                <span class="badge badge-bloqueada">
+                                                    <i class="bi bi-cone-striped me-1"></i>Bloqueada
+                                                </span>
+                                            }
+                                            @if (t.Atrasada)
+                                            {
+                                                <span class="badge badge-atrasada">
+                                                    <i class="bi bi-exclamation-octagon me-1"></i>Atrasada
+                                                </span>
+                                            }
+                                            @if (t.DiasSinMovimiento >= 3)
+                                            {
+                                                <span class="badge badge-sin-movimiento-alerta">
+                                                    <i class="bi bi-hourglass-split me-1"></i>@t.DiasSinMovimiento día(s) sin mov.
+                                                </span>
+                                            }
+                                            else if (!t.Bloqueada && !t.Atrasada)
+                                            {
+                                                <span class="badge badge-sin-movimiento">
+                                                    Al día (@t.DiasSinMovimiento d)
+                                                </span>
+                                            }
+                                        </div>
+                                    </td>
+                                    <td class="text-end">
+                                        <a asp-controller="Tareas" asp-action="Details" asp-route-id="@t.IdTarea" class="btn btn-sm btn-outline-primary">
+                                            Ver tarea
+                                        </a>
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Vista móvil de tareas en riesgo (HU-12) -->
+                <div class="d-md-none p-3 d-flex flex-column gap-3">
+                    @foreach (var t in dash.TareasEnRiesgo)
+                    {
+                        <div class="border rounded-3 p-3 @(t.Bloqueada || t.Atrasada ? "border-danger-subtle dashboard-risk-card-critical" : "")">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                                <div>
+                                    <span class="badge bg-light text-dark border me-1">@t.HistoriaCodigo</span>
+                                    <span class="fw-semibold text-dark small">@t.Titulo</span>
+                                </div>
+                                <span class="small fw-bold text-primary">@t.PorcentajeAvance%</span>
+                            </div>
+                            <div class="small text-muted mb-2">
+                                Responsable: <strong>@(string.IsNullOrWhiteSpace(t.ResponsableNombre) ? "Sin asignar" : t.ResponsableNombre)</strong> ·
+                                Estado: <strong>@t.Estado</strong>
+                            </div>
+                            <div class="d-flex flex-wrap gap-1 mb-2">
+                                @if (t.Bloqueada)
+                                {
+                                    <span class="badge badge-bloqueada"><i class="bi bi-cone-striped me-1"></i>Bloqueada</span>
+                                }
+                                @if (t.Atrasada)
+                                {
+                                    <span class="badge badge-atrasada"><i class="bi bi-exclamation-octagon me-1"></i>Atrasada</span>
+                                }
+                                <span class="badge @(t.DiasSinMovimiento >= 3 ? "badge-sin-movimiento-alerta" : "badge-sin-movimiento")">
+                                    @t.DiasSinMovimiento día(s) sin movimiento
+                                </span>
+                            </div>
+                            <a asp-controller="Tareas" asp-action="Details" asp-route-id="@t.IdTarea" class="btn btn-sm btn-outline-primary w-100">
+                                Ver detalle de tarea
+                            </a>
+                        </div>
+                    }
+                </div>
+            }
+        </section>
+    }
+
+    <!-- 5.8 Actividad Reciente (Checkpoints Inmutables AvanceTareas) + Ceremonias SCRUM -->
+    <section id="sec-actividad" class="row g-3 mb-4">
+        <!-- Columna Izquierda: Últimos Checkpoints Inmutables del Sprint -->
+        <div class="col-12 col-xl-7">
+            <div class="card-custom p-4 h-100">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h3 class="h6 fw-bold text-dark mb-0">
+                            <i class="bi bi-clock-history text-primary me-1"></i>
+                            Últimos Checkpoints Inmutables @(sprint is not null ? $"({sprint.Nombre})" : "")
+                        </h3>
+                        <small class="text-muted">Bitácora inalterable de avances y retrocesos justificados en <code>AvanceTareas</code>.</small>
+                    </div>
+                    @if (sprint is not null)
+                    {
+                        <a asp-controller="Tareas" asp-action="Index" asp-route-idSprint="@sprint.IdSprint" class="btn btn-sm btn-outline-secondary">
+                            Ver tareas
+                        </a>
+                    }
+                </div>
+
+                @if (dash.UltimosCheckpoints.Count == 0)
+                {
+                    <div class="dashboard-empty-state">
+                        <i class="bi bi-journal-code fs-2 d-block mb-2"></i>
+                        <div class="fw-semibold text-dark mb-1">Sin checkpoints reportados en esta iteración</div>
+                        <p class="small mb-0">Cada vez que un integrante registre avance en una tarea, el checkpoint quedará auditado aquí.</p>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var cp in dash.UltimosCheckpoints)
+                        {
+                            var claseCp = cp.EsRetroceso
+                                ? "checkpoint-retroceso"
+                                : (cp.EsCompletado ? "checkpoint-completado" : "");
+
+                            <div class="checkpoint-card @claseCp border rounded-3 p-3">
+                                <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-1">
+                                    <div>
+                                        <span class="badge bg-light text-dark border me-1">@cp.HistoriaCodigo</span>
+                                        <a asp-controller="Tareas" asp-action="Details" asp-route-id="@cp.IdTarea" class="fw-semibold text-dark text-decoration-none">
+                                            @cp.TareaTitulo
+                                        </a>
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="checkpoint-arrow @(cp.EsRetroceso ? "text-danger bg-danger-subtle" : cp.EsCompletado ? "text-success bg-success-subtle" : "")">
+                                            @cp.PorcentajeAnterior% <i class="bi bi-arrow-right"></i> @cp.PorcentajeNuevo%
+                                        </span>
+                                        @if (cp.HorasTrabajadas > 0)
+                                        {
+                                            <span class="badge bg-secondary-subtle text-secondary">+@cp.HorasTrabajadas.ToString("0.#") h</span>
+                                        }
+                                    </div>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 small text-muted">
+                                    <span>
+                                        <i class="bi bi-person me-1"></i><strong>@cp.UsuarioNombre</strong> · Estado: <strong>@cp.EstadoNuevo</strong>
+                                    </span>
+                                    <span><i class="bi bi-calendar2-check me-1"></i>@cp.Fecha.ToString("dd/MM/yyyy HH:mm")</span>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(cp.Justificacion) || !string.IsNullOrWhiteSpace(cp.ImpedimentoTitulo))
+                                {
+                                    <div class="mt-2 p-2 rounded-2 small @(cp.EsRetroceso ? "bg-danger-subtle text-danger-emphasis border border-danger-subtle" : "bg-light text-muted border")">
+                                        @if (!string.IsNullOrWhiteSpace(cp.Justificacion))
+                                        {
+                                            <div><i class="bi bi-chat-left-quote me-1"></i><strong>Justificación:</strong> @cp.Justificacion</div>
+                                        }
+                                        @if (cp.IdImpedimento.HasValue && !string.IsNullOrWhiteSpace(cp.ImpedimentoTitulo))
+                                        {
+                                            <div>
+                                                <i class="bi bi-cone-striped me-1"></i><strong>Impedimento vinculado:</strong>
+                                                <a asp-controller="Impedimentos" asp-action="Details" asp-route-id="@cp.IdImpedimento" class="text-decoration-underline text-reset">
+                                                    @cp.ImpedimentoTitulo
+                                                </a>
+                                            </div>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Columna Derecha: Agenda de Ceremonias y Reuniones SCRUM -->
+        <div class="col-12 col-xl-5">
+            <div class="card-custom p-4 h-100">
+                <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+                    <div>
+                        <h3 class="h6 fw-bold text-dark mb-0">
+                            <i class="bi bi-calendar-week text-primary me-1"></i>
+                            Ceremonias y Reuniones SCRUM
+                        </h3>
+                        <small class="text-muted">Próximas sesiones programadas y últimas realizadas.</small>
+                    </div>
+                    <a asp-controller="Reuniones" asp-action="Index" class="btn btn-sm btn-outline-primary">
+                        Ver todas
+                    </a>
+                </div>
+
+                @if (salud.ImpedimentosLlevarAReunion > 0)
+                {
+                    <div class="alert alert-warning py-2 px-3 small d-flex align-items-center justify-content-between gap-2 mb-3">
+                        <span>
+                            <i class="bi bi-cone-striped me-1"></i>
+                            <strong>@salud.ImpedimentosLlevarAReunion impedimento(s)</strong> marcado(s) para tratar en reunión.
+                        </span>
+                        <a asp-controller="Impedimentos" asp-action="Index" class="fw-semibold text-warning-emphasis text-nowrap">Revisar &rarr;</a>
+                    </div>
+                }
+
+                @if (dash.ProximasReuniones.Count == 0)
+                {
+                    <div class="dashboard-empty-state">
+                        <i class="bi bi-calendar2-x fs-2 d-block mb-2"></i>
+                        <div class="fw-semibold text-dark mb-1">Sin ceremonias registradas</div>
+                        <p class="small mb-2">Programa reuniones Diarias, de Refinamiento, Planificación o Revisión para el equipo.</p>
+                        <a asp-controller="Reuniones" asp-action="Create" class="btn btn-sm btn-outline-primary">
+                            Programar reunión
+                        </a>
+                    </div>
+                }
+                else
+                {
+                    <div class="d-flex flex-column gap-2">
+                        @foreach (var reu in dash.ProximasReuniones)
+                        {
+                            var esProgramada = reu.Estado == "Programada";
+                            <a asp-controller="Reuniones" asp-action="Details" asp-route-id="@reu.IdReunion"
+                               class="text-decoration-none border rounded-3 p-3 dashboard-meeting-item @(esProgramada ? "border-primary-subtle dashboard-meeting-scheduled" : "bg-white")">
+                                <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <span class="badge @(esProgramada ? "bg-primary text-white" : "bg-secondary-subtle text-secondary")">
+                                            <i class="bi @IconoTipoReunion(reu.Tipo) me-1"></i>@reu.Tipo
+                                        </span>
+                                        @if (!string.IsNullOrWhiteSpace(reu.SprintNombre))
+                                        {
+                                            <span class="badge bg-light text-dark border">@reu.SprintNombre</span>
+                                        }
+                                    </div>
+                                    <span class="badge @(esProgramada ? "bg-info-subtle text-info-emphasis border border-info-subtle" : "bg-success-subtle text-success border border-success-subtle")">
+                                        @reu.Estado
+                                    </span>
+                                </div>
+
+                                <div class="d-flex justify-content-between align-items-center small text-dark fw-medium mt-2">
+                                    <span><i class="bi bi-calendar3 text-muted me-1"></i>@reu.Fecha.ToString("dd/MM/yyyy") · @reu.HorarioTexto</span>
+                                    <span class="text-muted"><i class="bi bi-people me-1"></i>@reu.TotalParticipantes part.</span>
+                                </div>
+
+                                @if (!string.IsNullOrWhiteSpace(reu.Notas))
+                                {
+                                    <div class="small text-muted text-truncate mt-1">
+                                        @reu.Notas
+                                    </div>
+                                }
+                            </a>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+@if (payloadGraficos is not null)
+{
+    <script type="application/json" id="dashboardHu10Data">@Html.Raw(payloadGraficos)</script>
+}
+
+@section Scripts {
+    @if (payloadGraficos is not null)
+    {
+        <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" crossorigin="anonymous"></script>
+        <script src="~/js/dashboard-hu10.js" asp-append-version="true"></script>
+    }
+}

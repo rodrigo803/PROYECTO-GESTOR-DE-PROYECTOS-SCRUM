@@ -1,0 +1,121 @@
+@model Gestor_proyectos_scrum.Models.ImpedimentoDetailsViewModel
+@{
+    ViewData["Title"] = "Detalle del Impedimento";
+    Layout = "_LayoutCliente";
+    var i = Model.Impedimento;
+    var resuelto = i.Estado == "Resuelto";
+}
+
+@functions {
+    private static string ClaseSeveridad(string severidad) => severidad switch
+    {
+        "Crítica" => "bg-danger text-white",
+        "Alta" => "bg-danger-subtle text-danger",
+        "Media" => "bg-warning-subtle text-warning-emphasis",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+
+    private static string ClaseEstado(string estado) => estado switch
+    {
+        "Resuelto" => "bg-success-subtle text-success",
+        "En atención" => "bg-info-subtle text-info",
+        "Cancelado" => "bg-dark-subtle text-dark",
+        _ => "bg-secondary-subtle text-secondary"
+    };
+}
+
+<div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-start gap-3 mb-4">
+    <div>
+        <nav aria-label="breadcrumb">
+            <ol class="breadcrumb mb-1 small text-muted">
+                <li class="breadcrumb-item text-muted">Vista Cliente</li>
+                <li class="breadcrumb-item"><a asp-action="Cliente" class="text-decoration-none text-muted">Mis Impedimentos</a></li>
+                <li class="breadcrumb-item active fw-medium" aria-current="page" style="color: var(--client-accent-hover);">Detalle</li>
+            </ol>
+        </nav>
+        <h1 class="page-title mb-0">@i.Titulo</h1>
+    </div>
+    <a asp-action="Cliente" class="btn btn-outline-secondary">Volver al listado</a>
+</div>
+
+@if (i.SuperaAlerta)
+{
+    <div class="alert alert-danger d-flex align-items-center gap-2 mb-4">
+        <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+        <span>Este impedimento lleva <strong>@i.DiasAbierto días</strong> abierto y superó el umbral de alerta configurado para el proyecto.</span>
+    </div>
+}
+
+<div class="card-custom p-3 mb-4">
+    <h2 class="h6 fw-bold mb-3">Información</h2>
+    <div class="mb-2"><span class="badge @ClaseSeveridad(i.Severidad)">@i.Severidad</span> <span class="badge @ClaseEstado(i.Estado)">@i.Estado</span></div>
+    <p class="mb-2">@i.Descripcion</p>
+    <dl class="row small mb-0">
+        <dt class="col-5 text-muted">Proyecto / Sprint</dt><dd class="col-7">@i.ProyectoCodigo &mdash; @i.SprintNombre</dd>
+        <dt class="col-5 text-muted">Afecta a</dt><dd class="col-7">@i.VinculoEtiqueta</dd>
+        <dt class="col-5 text-muted">Reportado por</dt><dd class="col-7">@i.ReportadoPorNombre el @i.FechaReporte.ToString("dd/MM/yyyy HH:mm")</dd>
+        <dt class="col-5 text-muted">Responsable</dt><dd class="col-7">@(i.ResponsableNombre ?? "Sin asignar")</dd>
+        <dt class="col-5 text-muted">Días abierto</dt><dd class="col-7">@i.DiasAbierto</dd>
+        @if (resuelto)
+        {
+            <dt class="col-5 text-muted">Solución</dt><dd class="col-7">@i.Solucion</dd>
+            <dt class="col-5 text-muted">Fecha de resolución</dt><dd class="col-7">@i.FechaResolucion?.ToString("dd/MM/yyyy HH:mm")</dd>
+        }
+    </dl>
+</div>
+
+<div class="card-custom p-3 mb-4">
+    <h2 class="h6 fw-bold mb-3">Historial de seguimiento</h2>
+    @if (!Model.Seguimiento.Any())
+    {
+        <p class="text-muted small mb-0">Sin movimientos registrados.</p>
+    }
+    else
+    {
+        <ul class="list-unstyled mb-0">
+            @foreach (var s in Model.Seguimiento)
+            {
+                <li class="d-flex gap-3 mb-3">
+                    <div class="text-muted small" style="min-width:110px">@s.Fecha.ToString("dd/MM/yyyy HH:mm")</div>
+                    <div>
+                        <div class="small"><strong>@s.UsuarioNombre</strong>@(s.EstadoNuevo is not null ? $" — {s.EstadoNuevo}" : "")</div>
+                        <div class="small text-muted">@s.Comentario</div>
+                        @if (!string.IsNullOrWhiteSpace(s.Evidencia))
+                        {
+                            <div class="small">
+                                <i class="bi bi-paperclip me-1"></i>
+                                @if (s.Evidencia.StartsWith("http://") || s.Evidencia.StartsWith("https://"))
+                                {
+                                    <a href="@s.Evidencia" target="_blank" rel="noopener noreferrer">@s.Evidencia</a>
+                                }
+                                else
+                                {
+                                    <span class="text-muted">@s.Evidencia</span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </li>
+            }
+        </ul>
+    }
+</div>
+
+@if (Model.PuedeComentar)
+{
+    <div class="card-custom p-3">
+        <h2 class="h6 fw-bold mb-3">Agregar comentario</h2>
+        <form asp-action="Comentar" method="post">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+            <input type="hidden" name="Origen" value="@Model.Origen" />
+            <div class="mb-2">
+                <textarea name="Comentario" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Comentario de seguimiento..." required></textarea>
+            </div>
+            <div class="mb-2">
+                <input type="text" name="Evidencia" class="form-control form-control-sm" maxlength="300" placeholder="Evidencia (opcional): texto o enlace" />
+            </div>
+            <button type="submit" class="btn btn-sm btn-outline-primary">Comentar</button>
+        </form>
+    </div>
+}

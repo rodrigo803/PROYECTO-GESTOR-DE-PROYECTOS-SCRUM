@@ -1,0 +1,24 @@
+@using Gestor_proyectos_scrum.ViewComponents
+@model ProyectoActivoBarraViewModel
+
+@if (Model.Resumen is not null)
+{
+    <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 bg-dark-subtle rounded-pill border border-secondary border-opacity-25 text-light text-opacity-75 small">
+        <span class="status-dot bg-success"></span>
+        <span class="fw-medium">@Model.Resumen.Codigo &middot; @Model.Resumen.Nombre</span>
+        @if (!string.IsNullOrWhiteSpace(Model.Resumen.SprintActivoNombre))
+        {
+            <span class="text-secondary">|</span>
+            <span class="fw-medium text-info" title="@Model.Resumen.SprintActivoObjetivo">@Model.Resumen.SprintActivoNombre</span>
+        }
+        <a asp-controller="Home" asp-action="@Model.AccionElegirProyecto" class="link-light text-decoration-underline ms-1">Cambiar proyecto</a>
+    </div>
+}
+else
+{
+    <div class="d-none d-md-flex align-items-center gap-2 px-3 py-1 bg-dark-subtle rounded-pill border border-secondary border-opacity-25 text-light text-opacity-75 small">
+        <span class="status-dot bg-secondary"></span>
+        <span>Sin proyecto activo</span>
+        <a asp-controller="Home" asp-action="@Model.AccionElegirProyecto" class="link-light text-decoration-underline ms-1">Elegir proyecto</a>
+    </div>
+}
