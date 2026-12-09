@@ -31,7 +31,11 @@ public static class AccesoEndpoints
             using var conexion = await db.CrearConexionAbiertaAsync();
 
             var usuario = await conexion.QueryFirstOrDefaultAsync<UsuarioAuthRow>(@"
-                SELECT u.IdUsuario, u.Nombre, u.Apellidos, u.Correo, u.ContrasenaHash, u.Activo, r.Nombre AS RolNombre
+                SELECT u.IdUsuario, u.Nombre, u.Apellidos, u.Correo, u.ContrasenaHash, u.Activo, r.Nombre AS RolNombre,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM ProyectoMiembros pm
+                           WHERE pm.IdProyecto = u.IdUltimoProyecto AND pm.IdUsuario = u.IdUsuario
+                       ) THEN u.IdUltimoProyecto ELSE NULL END AS IdUltimoProyecto
                 FROM Usuarios u
                 JOIN Roles r ON r.IdRol = u.IdRol
                 WHERE u.Correo = @Correo;",
@@ -82,7 +86,8 @@ public static class AccesoEndpoints
                 Nombre = usuario.Nombre,
                 Apellidos = usuario.Apellidos,
                 Correo = usuario.Correo,
-                RolNombre = usuario.RolNombre
+                RolNombre = usuario.RolNombre,
+                IdUltimoProyecto = usuario.IdUltimoProyecto
             });
         });
     }
@@ -96,5 +101,6 @@ public static class AccesoEndpoints
         public string ContrasenaHash { get; set; } = string.Empty;
         public bool Activo { get; set; }
         public string RolNombre { get; set; } = string.Empty;
+        public int? IdUltimoProyecto { get; set; }
     }
 }

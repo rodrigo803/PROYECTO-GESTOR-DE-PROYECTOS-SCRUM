@@ -16,6 +16,17 @@ builder.Services.AddControllersWithViews(options =>
 
 builder.Services.AddScoped<ConexionDb>();
 builder.Services.AddScoped<UsuarioActual>();
+builder.Services.AddScoped<ProyectoActivoService>();
+
+// Sesión en memoria: guarda el Id del proyecto activo elegido en el Dashboard (HU-06).
+builder.Services.AddDistributedMemoryCache();
+builder.Services.AddSession(options =>
+{
+    options.Cookie.Name = "ScrumManager.ProyectoActivo";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    options.IdleTimeout = TimeSpan.FromHours(3);
+});
 
 // La Api (Gestor-proyectos-scrum.Api) se monta dentro de esta misma app para que
 // Plesk solo tenga que publicar un sitio; sus servicios (ConexionDbApi, AuditoriaService)
@@ -64,6 +75,8 @@ app.UseWhen(
     });
 
 app.UseRouting();
+
+app.UseSession();
 
 app.UseAuthentication();
 app.UseAuthorization();

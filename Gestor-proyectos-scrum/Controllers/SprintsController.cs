@@ -14,15 +14,23 @@ namespace Gestor_proyectos_scrum.Controllers;
 public class SprintsController : Controller
 {
     private readonly ScrumApiClient _apiClient;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public SprintsController(ScrumApiClient apiClient)
+    public SprintsController(ScrumApiClient apiClient, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
+        _proyectoActivo = proyectoActivo;
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(int? idProyecto, string? estado, string? buscar)
+    public async Task<IActionResult> Index(string? estado, string? buscar)
     {
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
         var proyectosTask = _apiClient.ObtenerProyectosSprintAsync();
         var sprintsTask = _apiClient.ObtenerSprintsAsync(idProyecto, estado, buscar);
@@ -45,7 +53,9 @@ public class SprintsController : Controller
         var vm = new SprintsIndexViewModel
         {
             Sprints = sprints,
-            Proyectos = proyectosRes.Datos ?? new List<ProyectoItemViewModel>(),
+            Proyectos = (proyectosRes.Datos ?? new List<ProyectoItemViewModel>())
+                .Where(p => p.IdProyecto == idProyecto.Value)
+                .ToList(),
             IdProyectoFiltro = idProyecto,
             EstadoFiltro = estado,
             Buscar = buscar,
@@ -94,15 +104,16 @@ public class SprintsController : Controller
 
     [HttpGet]
     [Authorize(Roles = Permisos.SprintsGestionar)]
-    public async Task<IActionResult> Create(int? idProyecto)
+    public async Task<IActionResult> Create()
     {
-        var proyectosRes = await _apiClient.ObtenerProyectosSprintAsync();
-        var proyectosDisponibles = (proyectosRes.Datos ?? new List<ProyectoItemViewModel>())
-            .Where(p => !string.Equals(p.Estado, "Cerrado", StringComparison.OrdinalIgnoreCase))
-            .ToList();
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("Index", "Home");
+        }
 
-        var proySeleccionado = proyectosDisponibles.FirstOrDefault(p => p.IdProyecto == idProyecto)
-            ?? proyectosDisponibles.FirstOrDefault();
+        var proyectosDisponibles = await ObtenerProyectoActivoComoListaAsync(idProyecto.Value);
+        var proySeleccionado = proyectosDisponibles.FirstOrDefault();
 
         var fechaInicioSugerida = DateTime.Today;
         var fechaFinSugerida = DateTime.Today.AddDays(14);
@@ -121,12 +132,15 @@ public class SprintsController : Controller
             }
         }
 
+        var capacidad = (await _apiClient.ObtenerCapacidadProyectoAsync(idProyecto.Value)).Datos;
+
         var vm = new CrearSprintViewModel
         {
             IdProyecto = proySeleccionado?.IdProyecto ?? 0,
             FechaInicio = fechaInicioSugerida,
             FechaFin = fechaFinSugerida,
-            CapacidadPuntos = 35,
+            CapacidadCalculada = capacidad?.CapacidadTotal ?? 0,
+            DesgloseCapacidad = capacidad?.Desarrolladores ?? new List<CapacidadDesarrolladorItem>(),
             ProyectosDisponibles = proyectosDisponibles
         };
 
@@ -138,6 +152,14 @@ public class SprintsController : Controller
     [Authorize(Roles = Permisos.SprintsGestionar)]
     public async Task<IActionResult> Create(CrearSprintViewModel vm)
     {
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("Index", "Home");
+        }
+
+        vm.IdProyecto = idProyecto.Value;
+
         if (vm.FechaInicio.Date >= vm.FechaFin.Date)
         {
             ModelState.AddModelError(nameof(vm.FechaFin), "La fecha de finalización debe ser posterior a la fecha de inicio.");
@@ -147,18 +169,20 @@ public class SprintsController : Controller
         {
             var errores = string.Join(" ", ModelState.Values.SelectMany(v => v.Errors).Select(e => e.ErrorMessage));
             TempData["Error"] = string.IsNullOrWhiteSpace(errores) ? "Verifique los datos ingresados del Sprint." : errores;
-            await RecargarProyectosDisponiblesAsync(vm);
+            vm.ProyectosDisponibles = await ObtenerProyectoActivoComoListaAsync(idProyecto.Value);
+            await CompletarCapacidadAsync(vm);
             return View(vm);
         }
 
+        // Fase 3: la capacidad no se envía desde el formulario; el servidor la calcula a partir
+        // de CapacidadPuntosSprint de los desarrolladores del proyecto activo.
         var resultado = await _apiClient.CrearSprintAsync(new
         {
             vm.IdProyecto,
             vm.Nombre,
             vm.Objetivo,
             vm.FechaInicio,
-            vm.FechaFin,
-            vm.CapacidadPuntos
+            vm.FechaFin
         });
 
         if (!resultado.Exito)
@@ -167,7 +191,8 @@ public class SprintsController : Controller
             ModelState.AddModelError(string.Empty, msg);
             TempData["Error"] = msg;
 
-            await RecargarProyectosDisponiblesAsync(vm);
+            vm.ProyectosDisponibles = await ObtenerProyectoActivoComoListaAsync(idProyecto.Value);
+            await CompletarCapacidadAsync(vm);
             return View(vm);
         }
 
@@ -279,13 +304,9 @@ public class SprintsController : Controller
     [HttpPost]
     [ValidateAntiForgeryToken]
     [Authorize(Roles = Permisos.SprintsGestionar)]
-    public async Task<IActionResult> Cerrar(int id, string? destinoIncompletas, string? returnUrl)
+    public async Task<IActionResult> Cerrar(int id, string? returnUrl)
     {
-        var destino = string.Equals(destinoIncompletas, "Replanificada", StringComparison.OrdinalIgnoreCase)
-            ? "Replanificada"
-            : "Devuelta";
-
-        var resultado = await _apiClient.CambiarEstadoSprintAsync(id, "Cerrado", destino);
+        var resultado = await _apiClient.CambiarEstadoSprintAsync(id, "Cerrado");
         if (resultado.Exito)
         {
             TempData["Mensaje"] = resultado.Datos?.Mensaje ?? "Sprint cerrado correctamente.";
@@ -319,11 +340,21 @@ public class SprintsController : Controller
         return RedirectToAction(nameof(Index));
     }
 
-    private async Task RecargarProyectosDisponiblesAsync(CrearSprintViewModel vm)
+    /// <summary>HU-06: el Sprint siempre se crea para el proyecto activo (sin selector); se devuelve
+    /// como lista de un elemento para reutilizar las vistas existentes (fechas de vigencia, etc.).</summary>
+    private async Task<List<ProyectoItemViewModel>> ObtenerProyectoActivoComoListaAsync(int idProyectoActivo)
     {
         var proyectosRes = await _apiClient.ObtenerProyectosSprintAsync();
-        vm.ProyectosDisponibles = (proyectosRes.Datos ?? new List<ProyectoItemViewModel>())
-            .Where(p => !string.Equals(p.Estado, "Cerrado", StringComparison.OrdinalIgnoreCase))
+        return (proyectosRes.Datos ?? new List<ProyectoItemViewModel>())
+            .Where(p => p.IdProyecto == idProyectoActivo)
             .ToList();
+    }
+
+    /// <summary>Fase 3: vuelve a cargar la capacidad calculada para re-mostrar Create cuando falla la validación.</summary>
+    private async Task CompletarCapacidadAsync(CrearSprintViewModel vm)
+    {
+        var capacidad = (await _apiClient.ObtenerCapacidadProyectoAsync(vm.IdProyecto)).Datos;
+        vm.CapacidadCalculada = capacidad?.CapacidadTotal ?? 0;
+        vm.DesgloseCapacidad = capacidad?.Desarrolladores ?? new List<CapacidadDesarrolladorItem>();
     }
 }

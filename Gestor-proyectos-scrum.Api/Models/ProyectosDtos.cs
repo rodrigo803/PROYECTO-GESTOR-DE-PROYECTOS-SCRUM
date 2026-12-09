@@ -45,6 +45,9 @@ public class ProyectoMiembroDto
     public string NombreCompleto { get; set; } = string.Empty;
     public string RolProyecto { get; set; } = string.Empty;
     public DateTime FechaIngreso { get; set; }
+
+    /// <summary>v3/fase 3: capacidad habitual por Sprint; solo tiene sentido para Desarrollador.</summary>
+    public int CapacidadPuntosSprint { get; set; }
 }
 
 public class SprintResumenDto
@@ -54,6 +57,15 @@ public class SprintResumenDto
     public DateTime FechaInicio { get; set; }
     public DateTime FechaFin { get; set; }
     public string Estado { get; set; } = string.Empty;
+}
+
+public class ProyectoActivoResumenDto
+{
+    public int IdProyecto { get; set; }
+    public string Codigo { get; set; } = string.Empty;
+    public string Nombre { get; set; } = string.Empty;
+    public string? SprintActivoNombre { get; set; }
+    public string? SprintActivoObjetivo { get; set; }
 }
 
 public class AuditoriaDto
@@ -77,10 +89,59 @@ public class ProyectoDetalleDto
     public int CantidadSprints { get; set; }
     public int CantidadHistorias { get; set; }
     public int CantidadMiembros { get; set; }
+
+    /// <summary>v3/fase 3: duración habitual de un Sprint de este proyecto (7 a 30 días).</summary>
+    public int DuracionSprintDias { get; set; }
+
     public List<SprintResumenDto> Sprints { get; set; } = new();
     public List<ProyectoMiembroDto> Miembros { get; set; } = new();
     public List<AuditoriaDto> Historial { get; set; } = new();
     public List<UsuarioOpcionDto> UsuariosDisponibles { get; set; } = new();
+}
+
+/// <summary>Fase 3: capacidad del proyecto para un Sprint (desglose por desarrollador).</summary>
+public class CapacidadDesarrolladorDto
+{
+    public int IdUsuario { get; set; }
+    public string NombreCompleto { get; set; } = string.Empty;
+    public int CapacidadPuntosSprint { get; set; }
+}
+
+public class CapacidadProyectoDto
+{
+    public int DuracionSprintDias { get; set; }
+    public int CapacidadTotal { get; set; }
+    public List<CapacidadDesarrolladorDto> Desarrolladores { get; set; } = new();
+}
+
+public class CapacidadMiembroItem
+{
+    public int IdUsuario { get; set; }
+    public int CapacidadPuntosSprint { get; set; }
+}
+
+public class ActualizarCapacidadRequest
+{
+    public int DuracionSprintDias { get; set; }
+    public List<CapacidadMiembroItem> Capacidades { get; set; } = new();
+}
+
+/// <summary>Fase 3: proyección de entrega del proyecto a partir del Backlog pendiente y la capacidad.</summary>
+public class ProyeccionEntregaDto
+{
+    public int PuntosPendientes { get; set; }
+    public int HistoriasSinEstimar { get; set; }
+    public int CapacidadPorSprint { get; set; }
+    public bool TieneCapacidad { get; set; }
+
+    /// <summary>Null cuando no hay capacidad definida y todavía quedan puntos pendientes.</summary>
+    public int? SprintsNecesarios { get; set; }
+    public int? DuracionEstimadaDias { get; set; }
+    public DateTime? FechaEstimadaEntrega { get; set; }
+
+    // Fase 6: puntos completados del proyecto vs. total estimado, para la barra de progreso del Dashboard.
+    public int PuntosCompletados { get; set; }
+    public int PuntosEstimadosTotal { get; set; }
 }
 
 public class CrearActualizarProyectoRequest

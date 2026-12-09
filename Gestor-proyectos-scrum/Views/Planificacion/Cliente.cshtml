@@ -55,26 +55,11 @@
     </div>
 </div>
 
-@if (!Model.Proyectos.Any())
-{
-    <div class="card-custom p-4 text-center text-muted">
-        <i class="bi bi-kanban fs-1 d-block mb-2"></i>
-        Todavía no participas en ningún proyecto.
-    </div>
-}
-else
-{
-    <!-- Selector de Proyecto y Sprint -->
+@{
+    <!-- Selector de Sprint (el proyecto es el proyecto activo) -->
     <div class="card-custom p-3 mb-4">
         <form method="get" asp-action="Cliente" class="d-flex align-items-center gap-2 flex-wrap">
-            <label class="small text-muted mb-0" for="selectProyecto">Proyecto</label>
-            <select id="selectProyecto" name="idProyecto" class="form-select form-select-sm" style="max-width: 280px;" onchange="this.form.submit()" aria-label="Proyecto">
-                @foreach (var p in Model.Proyectos)
-                {
-                    <option value="@p.IdProyecto" selected="@(p.IdProyecto == Model.IdProyecto)">@p.Codigo &mdash; @p.Nombre</option>
-                }
-            </select>
-            <label class="small text-muted mb-0 ms-md-2" for="selectSprint">Sprint</label>
+            <label class="small text-muted mb-0" for="selectSprint">Sprint</label>
             @if (Model.Sprints.Any())
             {
                 <select id="selectSprint" name="idSprint" class="form-select form-select-sm" style="max-width: 220px;" onchange="this.form.submit()" aria-label="Sprint">

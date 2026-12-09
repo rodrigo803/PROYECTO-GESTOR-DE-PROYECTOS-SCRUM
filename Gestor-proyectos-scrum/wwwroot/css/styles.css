@@ -334,3 +334,53 @@ body {
   font-size: 0.9rem;
   color: var(--text-muted);
 }
+
+/* ========================================================= */
+/* HU-12: RESPONSIVIDAD - OBJETIVOS TÁCTILES Y TEXTO MÍNIMO  */
+/* Reglas globales en móvil; no afectan tableta/escritorio.  */
+/* ========================================================= */
+@media (max-width: 767.98px) {
+  .btn,
+  .btn-sm,
+  .page-link,
+  .form-control,
+  .form-select,
+  .dashboard-quick-pill,
+  .status-badge-select,
+  .badge.dropdown-toggle {
+    min-height: 40px;
+  }
+
+  /* Botones/enlaces de solo ícono (un único <i> como contenido): cuadrados 40x40 */
+  .btn:has(> i:only-child),
+  .page-link:has(> i:only-child) {
+    min-width: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Enlaces de acción sin clase .btn (Ver/Editar/Eliminar con p-0, etc.) */
+  .btn-link,
+  a.text-decoration-none:has(> i:only-child) {
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+  }
+
+  /* Texto mínimo 12px: badges, "small", textos muted, celdas de tablas/tarjetas */
+  small,
+  .small,
+  code,
+  .badge,
+  .badge-proximamente,
+  .text-muted,
+  .page-subtitle,
+  .table-custom th,
+  .table-custom td,
+  .card-custom .small,
+  .metric-card-footnote,
+  .metric-card-label {
+    font-size: 0.75rem;
+  }
+}

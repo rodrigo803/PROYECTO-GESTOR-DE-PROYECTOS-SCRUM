@@ -470,6 +470,62 @@
     </div>
 </div>
 
+<!-- Fase 7: Microtareas del responsable (solo lectura) -->
+<div class="card-custom overflow-hidden mt-4">
+    <div class="p-3 border-bottom d-flex align-items-center justify-content-between bg-white flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+            <h5 class="mb-0 fw-bold fs-6 text-dark">
+                <i class="bi bi-list-check text-primary me-1"></i>
+                Microtareas del responsable
+            </h5>
+            <span class="badge bg-secondary-subtle text-secondary rounded-pill">@Model.Microtareas.Microtareas.Count registro(s)</span>
+        </div>
+        <div class="small text-muted d-flex gap-3">
+            <span>Total de la tarea: <strong class="text-dark">@Model.Microtareas.TotalHorasTarea.ToString("0.#")h</strong></span>
+            <span>Hoy (todas sus tareas): <strong class="text-dark">@Model.Microtareas.TotalHorasHoy.ToString("0.#")h</strong></span>
+        </div>
+    </div>
+    @if (Model.Microtareas.Microtareas.Count == 0)
+    {
+        <div class="p-3 text-muted small">El responsable todavía no ha registrado microtareas.</div>
+    }
+    else
+    {
+        <div class="table-responsive">
+            <table class="table align-middle mb-0">
+                <thead>
+                    <tr class="small text-muted">
+                        <th>Fecha</th>
+                        <th>Descripción</th>
+                        <th>Horas</th>
+                        <th>Estado</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var m in Model.Microtareas.Microtareas)
+                    {
+                        <tr class="@(m.Completada ? "text-muted" : "")">
+                            <td>@m.Fecha.ToString("dd/MM/yyyy")</td>
+                            <td class="@(m.Completada ? "text-decoration-line-through" : "")">@m.Descripcion</td>
+                            <td>@m.Horas.ToString("0.#")h</td>
+                            <td>
+                                @if (m.Completada)
+                                {
+                                    <span class="badge bg-success-subtle text-success border border-success-subtle">Completada</span>
+                                }
+                                else
+                                {
+                                    <span class="badge bg-secondary-subtle text-secondary border">Pendiente</span>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+    }
+</div>
+
 <!-- Historial de Aprobaciones y Rechazos -->
 <div class="card-custom overflow-hidden">
     <div class="p-3 border-bottom d-flex align-items-center justify-content-between bg-white">

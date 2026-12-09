@@ -1,24 +1,163 @@
 @using System.Text.Json
 @model Gestor_proyectos_scrum.Models.BacklogVista
-@{ ViewData["Title"]="Product Backlog"; bool puedeEditar = (bool)ViewBag.PuedeEditar; }
+@{
+    ViewData["Title"] = "Product Backlog";
+    bool puedeEditar = (bool)ViewBag.PuedeEditar;
+    var responsables = (List<Gestor_proyectos_scrum.Models.ResponsableKanbanVista>)ViewBag.Responsables;
+}
 <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-start gap-2 mb-3">
- <div><nav class="small mb-1"><a href='@Url.Content("~/Home/Index")'>Inicio</a> / <span class="text-primary">Gestión del Product Backlog</span></nav><h1 class="page-title mb-0">Gestión del Product Backlog <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6">HU-04</span></h1><p class="page-subtitle">Registra, prioriza y consulta las historias de usuario de cada proyecto.</p></div>
- @if(puedeEditar){<button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#historiaModal" id="nuevaHistoria"><i class="bi bi-plus-circle-fill"></i> Nueva historia</button>}
+    <div>
+        <nav class="small mb-1"><a href="@Url.Content("~/Home/Index")">Inicio</a> / <span class="text-primary">Gestión del Product Backlog</span></nav>
+        <h1 class="page-title mb-0">Gestión del Product Backlog <span class="badge bg-primary-subtle text-primary border border-primary-subtle fs-6">HU-04</span></h1>
+        <p class="page-subtitle">Registra, prioriza y consulta las historias de usuario de tu proyecto.</p>
+    </div>
+    @if (puedeEditar)
+    {
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#historiaModal" id="nuevaHistoria"><i class="bi bi-plus-circle-fill"></i> Nueva historia</button>
+    }
 </div>
-<div class="alert alert-primary small"><i class="bi bi-info-circle-fill me-2"></i><b>Vista administrativa.</b> Las historias y criterios se cargan desde MySQL.</div>
-<form method="get" class="d-flex flex-wrap gap-2 mb-3"><label class="visually-hidden" for="proyectoId">Proyecto</label><select class="form-select form-select-sm" name="proyectoId" id="proyectoId" style="max-width:300px" onchange="this.form.submit()">@foreach(var p in Model.Proyectos){<option value="@p.IdProyecto" selected="@(p.IdProyecto==Model.ProyectoId)">@p.Nombre</option>}</select></form>
-<div class="card-custom"><div class="border-bottom p-3 d-flex justify-content-between align-items-center flex-wrap gap-2"><div><h2 class="h6 fw-bold mb-0">Mantenimiento de historias</h2><p class="text-muted small mb-0">Historias registradas en la base de datos</p></div><input id="filtrarHistorias" type="search" class="form-control form-control-sm" placeholder="Buscar historia de usuario" style="max-width:260px"/></div>
-<div class="table-responsive"><table class="table table-custom align-middle mb-0"><thead><tr><th>Código</th><th>Historia de usuario</th><th>Prioridad</th><th>Estimación</th><th>Estado</th><th>Criterios</th><th>Acción</th></tr></thead><tbody id="tablaHistorias">
-@foreach(var h in Model.Historias){<tr><td><strong>@h.Codigo</strong></td><td style="min-width:280px">Como @h.Como, quiero @h.Quiero, para @h.Para.</td><td><span class="badge @(h.Prioridad=="Alta"?"bg-danger-subtle text-danger":h.Prioridad=="Media"?"bg-warning-subtle text-warning-emphasis":"bg-secondary-subtle text-secondary")">@h.Prioridad</span></td><td>@(h.Estimacion?.ToString()??"—") pts</td><td><span class="badge bg-info-subtle text-info">@h.Estado</span></td><td>@h.TotalCriterios</td><td>
-@if(puedeEditar){<div class="d-flex align-items-center gap-2"><button type="button" class="btn btn-link btn-sm p-0 editar-historia" data-id="@h.IdHistoria">Editar</button><form method="post" onsubmit="return confirm('¿Eliminar la historia?')" asp-controller="Backlog" asp-action="Eliminar">@Html.AntiForgeryToken()<input type="hidden" name="id" value="@h.IdHistoria"/><input type="hidden" name="proyectoId" value="@h.IdProyecto"/><button class="btn btn-link btn-sm text-danger p-0" type="submit">Eliminar</button></form></div>}else{<span class="text-muted small">Consulta</span>}
-</td></tr>}
-@if(Model.Historias.Count==0){<tr><td colspan="7" class="text-center text-muted p-4">No hay historias para este proyecto.</td></tr>}
-</tbody></table></div></div>
-@if(puedeEditar){<div class="modal fade" id="historiaModal" tabindex="-1" aria-labelledby="tituloHistoria" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content"><form method="post" asp-controller="Backlog" asp-action="Guardar">@Html.AntiForgeryToken()<input type="hidden" name="IdHistoria" id="historiaId" value="0"/><input type="hidden" name="IdProyecto" value="@Model.ProyectoId"/><div class="modal-header"><h5 id="tituloHistoria" class="modal-title">Historia de usuario</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div><div class="modal-body"><div class="row g-3"><div class="col-sm-4"><label class="form-label">Código</label><input class="form-control" name="Codigo" id="historiaCodigo" maxlength="10" pattern="HU-[0-9]{2,7}" required placeholder="HU-13"/></div><div class="col-sm-4"><label class="form-label">Prioridad</label><select class="form-select" name="Prioridad" id="historiaPrioridad"><option>Alta</option><option>Media</option><option>Baja</option></select></div><div class="col-sm-4"><label class="form-label">Orden de prioridad</label><input class="form-control" type="number" name="OrdenPrioridad" id="historiaOrden" value="1" min="1" required/></div><div class="col-12"><label class="form-label">Como [rol]</label><input class="form-control" name="Como" id="historiaComo" maxlength="100" required/></div><div class="col-12"><label class="form-label">Quiero [funcionalidad]</label><textarea class="form-control" name="Quiero" id="historiaQuiero" maxlength="300" required rows="2"></textarea></div><div class="col-12"><label class="form-label">Para [beneficio]</label><textarea class="form-control" name="Para" id="historiaPara" maxlength="300" required rows="2"></textarea></div><div class="col-sm-6"><label class="form-label">Estimación en puntos</label><input class="form-control" type="number" name="Estimacion" id="historiaEstimacion" min="1"/></div><div class="col-sm-6"><label class="form-label">Estado</label><select class="form-select" name="Estado" id="historiaEstado"><option>Pendiente</option><option>Lista</option><option>En Sprint</option><option>Terminada</option></select></div><div class="col-12"><label class="form-label">Criterios de aceptación (uno por línea)</label><textarea class="form-control" name="CriteriosTexto" id="historiaCriterios" rows="4" placeholder="El usuario puede...&#10;Se valida..."></textarea><small class="text-muted">Para marcar como Lista se necesitan criterios y estimación.</small></div></div></div><div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" type="submit">Guardar historia</button></div></form></div></div></div>}
-@section Scripts {<script>
-const historias = @Html.Raw(JsonSerializer.Serialize(Model.Historias));
-const campos = {historiaId:'IdHistoria',historiaCodigo:'Codigo',historiaComo:'Como',historiaQuiero:'Quiero',historiaPara:'Para',historiaPrioridad:'Prioridad',historiaOrden:'OrdenPrioridad',historiaEstimacion:'Estimacion',historiaEstado:'Estado',historiaCriterios:'CriteriosTexto'};
-document.getElementById('filtrarHistorias')?.addEventListener('input', e=>{const q=e.target.value.toLocaleLowerCase();document.querySelectorAll('#tablaHistorias tr').forEach(tr=>tr.hidden=!tr.innerText.toLocaleLowerCase().includes(q));});
-document.getElementById('nuevaHistoria')?.addEventListener('click',()=>{Object.keys(campos).forEach(id=>document.getElementById(id).value=({historiaId:0,historiaPrioridad:'Media',historiaEstado:'Pendiente',historiaOrden:1}[id]??''));});
-document.querySelectorAll('.editar-historia').forEach(b=>b.addEventListener('click',()=>{const h=historias.find(x=>x.IdHistoria==b.dataset.id);Object.entries(campos).forEach(([id,key])=>{document.getElementById(id).value=h[key]??'';});bootstrap.Modal.getOrCreateInstance(document.getElementById('historiaModal')).show();}));
-</script>}
+<div class="alert alert-primary small"><i class="bi bi-info-circle-fill me-2"></i><b>Vista administrativa.</b> Historias, tareas y avances obtenidos de MySQL; solo se muestra el proyecto seleccionado.</div>
+<div class="card-custom">
+    <div class="border-bottom p-3 d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><h2 class="h6 fw-bold mb-0">Mantenimiento de historias</h2><p class="text-muted small mb-0">Estimación de historia y esfuerzo pendiente de sus tareas</p></div>
+        <input id="filtrarHistorias" type="search" class="form-control form-control-sm" placeholder="Buscar historia de usuario" style="max-width:260px" />
+    </div>
+    <div class="table-responsive d-none d-md-block"><table class="table table-custom align-middle mb-0">
+        <thead><tr>
+            <th>Código</th>
+            <th>Historia de usuario</th>
+            <th class="d-none d-lg-table-cell">Prioridad</th>
+            <th class="d-none d-lg-table-cell">Estimación</th>
+            <th>Estado</th>
+            <th class="d-none d-lg-table-cell">Tareas</th>
+            <th>Acción</th>
+        </tr></thead>
+        <tbody id="tablaHistorias">
+        @foreach (var h in Model.Historias)
+        {
+            <tr>
+                <td><strong>@h.Codigo</strong></td>
+                <td style="min-width:280px">Como @h.Como, quiero @h.Quiero, para @h.Para.</td>
+                <td class="d-none d-lg-table-cell"><span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span></td>
+                <td class="d-none d-lg-table-cell">
+                    <span>@(h.Estimacion?.ToString() ?? "—") pts</span>
+                    @if (h.TotalTareas > 0)
+                    {
+                        <div class="text-primary small fw-semibold">@h.PuntosRestantes pts pendientes</div>
+                        <small class="text-muted">@h.PuntosTareas pts en tareas</small>
+                    }
+                </td>
+                <td><span class="badge bg-info-subtle text-info">@h.Estado</span></td>
+                <td class="d-none d-lg-table-cell">
+                    <span class="fw-semibold">@h.TareasFinalizadas/@h.TotalTareas</span>
+                    @if (h.TotalTareas > 0)
+                    {
+                        <div class="progress mt-1" style="height:6px; min-width:72px"><div class="progress-bar bg-primary" role="progressbar" style="width:@(h.TareasFinalizadas * 100 / h.TotalTareas)%" aria-valuenow="@h.TareasFinalizadas" aria-valuemin="0" aria-valuemax="@h.TotalTareas"></div></div>
+                    }
+                </td>
+                <td>
+                    <div class="d-flex align-items-center gap-2">
+                        <a asp-controller="PlanningPoker" asp-action="Index" asp-route-idHistoria="@h.IdHistoria" class="btn btn-link btn-sm p-0" title="Ver sesiones de Planning Poker"><i class="bi bi-suit-spade"></i></a>
+                        <button type="button" class="btn btn-link btn-sm p-0 ver-historia" data-id="@h.IdHistoria">Ver</button>
+                        @if (puedeEditar)
+                        {
+                            <button type="button" class="btn btn-link btn-sm p-0 editar-historia" data-id="@h.IdHistoria">Editar</button>
+                            <form method="post" onsubmit="return confirm('¿Eliminar la historia?')" asp-controller="Backlog" asp-action="Eliminar">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@h.IdHistoria" />
+                                <button class="btn btn-link btn-sm text-danger p-0" type="submit">Eliminar</button>
+                            </form>
+                        }
+                    </div>
+                </td>
+            </tr>
+        }
+        @if (Model.Historias.Count == 0)
+        {
+            <tr><td colspan="7" class="text-center text-muted p-4">No hay historias para este proyecto.</td></tr>
+        }
+        </tbody>
+    </table></div>
+
+    <!-- Tarjetas (móvil) -->
+    <div class="d-md-none p-3 d-flex flex-column gap-3" id="tarjetasHistorias">
+        @if (Model.Historias.Count == 0)
+        {
+            <p class="text-center text-muted py-3 mb-0">No hay historias para este proyecto.</p>
+        }
+        @foreach (var h in Model.Historias)
+        {
+            <div class="card-custom p-3">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <strong>@h.Codigo</strong>
+                    <span class="badge bg-info-subtle text-info">@h.Estado</span>
+                </div>
+                <p class="small mb-2">Como @h.Como, quiero @h.Quiero, para @h.Para.</p>
+                <div class="d-flex flex-wrap align-items-center gap-2 small mb-2">
+                    <span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span>
+                    <span class="text-muted">@(h.Estimacion?.ToString() ?? "—") pts</span>
+                    @if (h.TotalTareas > 0)
+                    {
+                        <span class="text-primary fw-semibold">@h.TareasFinalizadas/@h.TotalTareas tareas &middot; @h.PuntosRestantes pts pendientes</span>
+                    }
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <a asp-controller="PlanningPoker" asp-action="Index" asp-route-idHistoria="@h.IdHistoria" class="btn btn-link btn-sm p-0" title="Ver sesiones de Planning Poker"><i class="bi bi-suit-spade"></i></a>
+                    <button type="button" class="btn btn-link btn-sm p-0 ver-historia" data-id="@h.IdHistoria">Ver</button>
+                    @if (puedeEditar)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 editar-historia" data-id="@h.IdHistoria">Editar</button>
+                        <form method="post" onsubmit="return confirm('¿Eliminar la historia?')" asp-controller="Backlog" asp-action="Eliminar">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@h.IdHistoria" />
+                            <button class="btn btn-link btn-sm text-danger p-0" type="submit">Eliminar</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+@if (puedeEditar)
+{
+    <div class="modal fade" id="historiaModal" tabindex="-1" aria-labelledby="tituloHistoria" aria-hidden="true">
+        <div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+            <form method="post" asp-controller="Backlog" asp-action="Guardar" id="formHistoria">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="IdHistoria" id="historiaId" value="0" />
+                <input type="hidden" name="IdProyecto" value="@Model.ProyectoId" />
+                <input type="hidden" name="tareasJson" id="tareasJson" value="[]" />
+                <div class="modal-header"><h5 id="tituloHistoria" class="modal-title">Historia de usuario</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+                <div class="modal-body">
+                    <div class="row g-3">
+                        <div class="col-sm-4"><label class="form-label" for="historiaCodigo">Código</label><input class="form-control" name="Codigo" id="historiaCodigo" maxlength="10" pattern="HU-[0-9]{2,7}" required placeholder="HU-13" /></div>
+                        <div class="col-sm-4"><label class="form-label" for="historiaPrioridad">Prioridad</label><select class="form-select" name="Prioridad" id="historiaPrioridad"><option>Alta</option><option>Media</option><option>Baja</option></select></div>
+                        <div class="col-sm-4"><label class="form-label" for="historiaOrden">Orden de prioridad</label><input class="form-control" type="number" name="OrdenPrioridad" id="historiaOrden" min="1" required /></div>
+                        <div class="col-12"><label class="form-label" for="historiaComo">Como [rol]</label><input class="form-control" name="Como" id="historiaComo" maxlength="100" required /></div>
+                        <div class="col-12"><label class="form-label" for="historiaQuiero">Quiero [funcionalidad]</label><textarea class="form-control" name="Quiero" id="historiaQuiero" maxlength="300" required rows="2"></textarea></div>
+                        <div class="col-12"><label class="form-label" for="historiaPara">Para [beneficio]</label><textarea class="form-control" name="Para" id="historiaPara" maxlength="300" required rows="2"></textarea></div>
+                        <div class="col-sm-6"><label class="form-label" for="historiaEstimacion">Estimación original de historia (puntos)</label><input class="form-control" type="number" name="Estimacion" id="historiaEstimacion" min="0" /></div>
+                        <div class="col-sm-6"><label class="form-label" for="historiaEstado">Estado</label><select class="form-select" name="Estado" id="historiaEstado"><option>Pendiente</option><option>Lista</option><option>En Sprint</option><option>Terminada</option></select></div>
+                        <div class="col-12"><label class="form-label" for="historiaCriterios">Criterios de aceptación (uno por línea)</label><textarea class="form-control" name="CriteriosTexto" id="historiaCriterios" rows="3" placeholder="El usuario puede...&#10;Se valida..."></textarea><small class="text-muted">Para marcar como Lista o En Sprint se necesita estimación y criterios aprobados en Refinamiento.</small></div>
+                    </div>
+                    <hr />
+                    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-2"><div><strong>Tareas de esta historia</strong><p class="small text-muted mb-0">Se guardan junto con la historia y se muestran en el Kanban.</p></div><button type="button" id="agregarTareaHistoria" class="btn btn-outline-primary btn-sm"><i class="bi bi-plus-circle"></i> Agregar tarea</button></div>
+                    <div id="listaTareasHistoria" class="d-grid gap-2"></div>
+                    <div class="small mt-2 text-primary fw-semibold" id="resumenTareasHistoria">0/0 finalizadas · 0 pts pendientes</div>
+                </div>
+                <div class="modal-footer"><button class="btn btn-outline-secondary" type="button" data-bs-dismiss="modal">Cancelar</button><button class="btn btn-primary" type="submit">Guardar historia y tareas</button></div>
+            </form>
+        </div></div>
+    </div>
+}
+<div class="modal fade" id="detalleHistoriaModal" tabindex="-1" aria-labelledby="detalleHistoriaTitulo" aria-hidden="true"><div class="modal-dialog modal-lg modal-dialog-scrollable"><div class="modal-content">
+    <div class="modal-header"><h5 id="detalleHistoriaTitulo" class="modal-title">Detalle de historia</h5><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Cerrar"></button></div>
+    <div class="modal-body"><p id="detalleHistoriaTexto"></p><p id="detalleHistoriaMeta" class="text-muted small"></p><strong>Criterios de aceptación</strong><pre id="detalleHistoriaCriterios" class="small text-wrap bg-light rounded p-2"></pre><strong>Tareas</strong><div id="detalleHistoriaTareas" class="d-grid gap-2 mt-2"></div></div>
+</div></div></div>
+@section Scripts {
+    <script>
+        window.scrumHistorias = @Html.Raw(JsonSerializer.Serialize(Model.Historias));
+        window.scrumResponsables = @Html.Raw(JsonSerializer.Serialize(responsables));
+    </script>
+    <script src="~/js/backlog-jesus.js" asp-append-version="true"></script>
+}

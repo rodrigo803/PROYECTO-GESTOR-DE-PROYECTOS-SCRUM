@@ -153,14 +153,14 @@
         </form>
     </div>
 
-    <div class="table-responsive">
+    <div class="table-responsive d-none d-md-block">
         <table class="table table-custom table-hover">
             <thead>
                 <tr>
                     <th>Miembro</th>
                     <th>Rol SCRUM</th>
-                    <th>Tareas Asignadas</th>
-                    <th>Registro</th>
+                    <th class="d-none d-lg-table-cell">Tareas Asignadas</th>
+                    <th class="d-none d-lg-table-cell">Registro</th>
                     <th>Estado</th>
                     @if (esAdmin)
                     {
@@ -235,10 +235,10 @@
                                     <span class="badge bg-light text-dark border">@u.RolNombre</span>
                                 }
                             </td>
-                            <td>
+                            <td class="d-none d-lg-table-cell">
                                 <span class="fw-semibold text-primary">@u.TareasAsignadas tareas</span> (@horasMostrar.ToString("0.#") hrs)
                             </td>
-                            <td>
+                            <td class="d-none d-lg-table-cell">
                                 <span class="text-muted small">@u.FechaRegistro.ToString("dd/MM/yyyy")</span>
                             </td>
                             <td>
@@ -306,6 +306,123 @@
                 }
             </tbody>
         </table>
+    </div>
+
+    <!-- Tarjetas (móvil) -->
+    <div class="d-md-none p-3 d-flex flex-column gap-3">
+        @if (Model.Usuarios.Count == 0)
+        {
+            <p class="text-center text-muted py-3 mb-0">No se encontraron usuarios registrados.</p>
+        }
+        @foreach (var u in Model.Usuarios)
+        {
+            var horasMostrarMovil = u.HorasAsignadas > 0 ? u.HorasAsignadas : u.HorasEstimadasAsignadas;
+            <div class="card-custom p-3">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <div class="@ObtenerColorAvatarPrototipo(u.IdUsuario) rounded-circle d-flex align-items-center justify-content-center fw-bold" style="width: 32px; height: 32px; font-size: 0.8rem;">
+                            @u.Iniciales
+                        </div>
+                        <div>
+                            <div class="fw-bold text-dark">@u.NombreCompleto</div>
+                            <small class="text-muted">@u.Correo</small>
+                        </div>
+                    </div>
+                    @if (u.Activo)
+                    {
+                        <span class="badge bg-success-subtle text-success">Activo</span>
+                    }
+                    else
+                    {
+                        <span class="badge bg-danger-subtle text-danger">Inactivo</span>
+                    }
+                </div>
+                <div class="small mb-2">
+                    @if (esAdmin)
+                    {
+                        <div class="dropdown">
+                            <button class="badge bg-light text-dark border dropdown-toggle py-2 px-2" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                                @u.RolNombre
+                            </button>
+                            <ul class="dropdown-menu shadow-sm">
+                                @foreach (var rol in Model.Roles)
+                                {
+                                    <li>
+                                        <form asp-action="CambiarRol" method="post" novalidate>
+                                            @Html.AntiForgeryToken()
+                                            <input type="hidden" name="id" value="@u.IdUsuario" />
+                                            <input type="hidden" name="idRol" value="@rol.IdRol" />
+                                            <button type="submit" class="dropdown-item small d-flex align-items-center justify-content-between @(u.IdRol == rol.IdRol ? "active fw-semibold" : "")">
+                                                <span>@rol.Nombre</span>
+                                                @if (u.IdRol == rol.IdRol)
+                                                {
+                                                    <i class="bi bi-check2 ms-2"></i>
+                                                }
+                                            </button>
+                                        </form>
+                                    </li>
+                                }
+                            </ul>
+                        </div>
+                    }
+                    else
+                    {
+                        <span class="badge bg-light text-dark border">@u.RolNombre</span>
+                    }
+                </div>
+                <div class="small text-muted mb-2">
+                    <span class="fw-semibold text-primary">@u.TareasAsignadas tareas</span> (@horasMostrarMovil.ToString("0.#") hrs)
+                    &middot; Registro: @u.FechaRegistro.ToString("dd/MM/yyyy")
+                </div>
+                @if (esAdmin)
+                {
+                    <div class="d-flex align-items-center gap-2">
+                        <button type="button"
+                                class="btn btn-sm btn-outline-primary"
+                                title="Editar usuario"
+                                data-bs-toggle="modal"
+                                data-bs-target="#modalEditarUsuario"
+                                data-id="@u.IdUsuario"
+                                data-nombre="@u.Nombre"
+                                data-apellidos="@u.Apellidos"
+                                data-correo="@u.Correo"
+                                data-idrol="@u.IdRol"
+                                data-activo="@u.Activo.ToString().ToLowerInvariant()"
+                                onclick="precargarModalEditarUsuario(this)">
+                            <i class="bi bi-pencil"></i>
+                        </button>
+                        @if (u.Activo)
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-danger"
+                                    title="Desactivar usuario"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalConfirmarEstadoUsuario"
+                                    data-id="@u.IdUsuario"
+                                    data-nombre="@u.NombreCompleto"
+                                    data-nuevoestado="false"
+                                    onclick="prepararModalEstadoUsuario(this)">
+                                <i class="bi bi-person-slash"></i>
+                            </button>
+                        }
+                        else
+                        {
+                            <button type="button"
+                                    class="btn btn-sm btn-outline-success"
+                                    title="Activar usuario"
+                                    data-bs-toggle="modal"
+                                    data-bs-target="#modalConfirmarEstadoUsuario"
+                                    data-id="@u.IdUsuario"
+                                    data-nombre="@u.NombreCompleto"
+                                    data-nuevoestado="true"
+                                    onclick="prepararModalEstadoUsuario(this)">
+                                <i class="bi bi-person-check"></i>
+                            </button>
+                        }
+                    </div>
+                }
+            </div>
+        }
     </div>
 </div>
 
@@ -384,7 +501,7 @@
                                     <select name="IdRol" class="form-select" required data-msg-required="Seleccione un rol SCRUM para el usuario.">
                                         @foreach (var rol in Model.Roles)
                                         {
-                                            <option value="@rol.IdRol" selected="@(rol.Nombre == "Miembro del Equipo" ? "selected" : null)">@rol.Nombre</option>
+                                            <option value="@rol.IdRol" selected="@(rol.Nombre == "Desarrollador" ? "selected" : null)">@rol.Nombre</option>
                                         }
                                     </select>
                                 </div>

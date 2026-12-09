@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Gestor_proyectos_scrum.Services;
+using System.Linq;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -15,10 +16,12 @@ namespace Gestor_proyectos_scrum.Controllers;
 public class AccesoController : Controller
 {
     private readonly ScrumApiClient _apiClient;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public AccesoController(ScrumApiClient apiClient)
+    public AccesoController(ScrumApiClient apiClient, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
+        _proyectoActivo = proyectoActivo;
     }
 
     [HttpGet]
@@ -62,25 +65,69 @@ public class AccesoController : Controller
         await HttpContext.SignInAsync(CookieAuthenticationDefaults.AuthenticationScheme,
             new ClaimsPrincipal(new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme)));
 
-        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        if (usuario.IdUltimoProyecto.HasValue)
         {
-            return LocalRedirect(returnUrl);
+            _proyectoActivo.Establecer(usuario.IdUltimoProyecto.Value);
+        }
+        else
+        {
+            _proyectoActivo.Limpiar();
+        }
+
+        var returnUrlValido = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            && (usuario.RolNombre != Permisos.Desarrollador || EsRutaDeVistaCliente(returnUrl));
+
+        if (returnUrlValido)
+        {
+            return LocalRedirect(returnUrl!);
         }
 
         return RedirectToInicio(usuario.RolNombre);
     }
 
-    /// <summary>La vista depende del rol: Miembro del Equipo va directo a su inicio cliente, el resto a Home/Index.</summary>
-    private IActionResult RedirectToInicio(string rol) =>
-        Permisos.EsVistaCliente(rol)
+    // Entrega final: rutas que un Desarrollador puede ver (vista cliente propia o pantallas
+    // compartidas con PO/SM que ya filtran por rol, como Reuniones y Planning Poker). Cualquier
+    // otra ruta (incluida "/", que cae en Home/Index administrativo) se considera administrativa
+    // y se ignora como ReturnUrl para no terminar en Acceso denegado.
+    private static readonly string[] RutasDeVistaCliente =
+    {
+        "/home/iniciocliente",
+        "/impedimentos/cliente", "/impedimentos/detallecliente",
+        "/planificacion/cliente",
+        "/backlog/cliente",
+        "/proyectos/cliente", "/proyectos/detallecliente",
+        "/reuniones",
+        "/planningpoker",
+        "/tareas/cliente", "/tareas/detallecliente",
+        "/acceso"
+    };
+
+    private static bool EsRutaDeVistaCliente(string returnUrl)
+    {
+        var ruta = returnUrl.Split('?')[0].TrimEnd('/').ToLowerInvariant();
+        return ruta.Length > 0 && RutasDeVistaCliente.Any(p => ruta == p || ruta.StartsWith(p + "/"));
+    }
+
+    /// <summary>La vista depende del rol: Administrador va directo a Usuarios (es lo único que
+    /// gestiona), Desarrollador a su inicio cliente, y PO/SM al Dashboard (Home/Index).</summary>
+    private IActionResult RedirectToInicio(string rol)
+    {
+        if (rol == Permisos.Administrador)
+        {
+            return RedirectToAction("Index", "Usuarios");
+        }
+
+        return Permisos.EsVistaCliente(rol)
             ? RedirectToAction("InicioCliente", "Home")
             : RedirectToAction("Index", "Home");
+    }
 
     [HttpPost]
     [ValidateAntiForgeryToken]
     public async Task<IActionResult> Salir()
     {
         await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
+        _proyectoActivo.Limpiar();
         return RedirectToAction(nameof(Index));
     }
 

@@ -3,7 +3,6 @@ namespace Gestor_proyectos_scrum.Models;
 /// <summary>ViewModel de pantalla para Planificacion/Index.</summary>
 public class PlanificacionIndexViewModel
 {
-    public List<ProyectoOpcion> Proyectos { get; set; } = new();
     public List<SprintOpcion> Sprints { get; set; } = new();
 
     public int? IdProyecto { get; set; }
@@ -18,4 +17,7 @@ public class PlanificacionIndexViewModel
     public int PuntosComprometidos { get; set; }
 
     public List<HistoriaNoTerminadaItem> HistoriasNoTerminadas { get; set; } = new();
+
+    /// <summary>Fase 3: proyección de entrega del proyecto activo.</summary>
+    public ProyeccionEntregaViewModel? Proyeccion { get; set; }
 }

@@ -285,14 +285,14 @@ else
                             }
                         </div>
 
-                        <!-- Tabla Anidada de Tareas (prototipo/sprint-backlog.html) -->
-                        <div class="table-responsive">
+                        <!-- Tabla Anidada de Tareas (tableta/escritorio) -->
+                        <div class="table-responsive d-none d-md-block">
                             <table class="table table-custom mb-0">
                                 <thead>
                                     <tr>
                                         <th scope="col" style="min-width: 220px;">Nombre de la Tarea</th>
-                                        <th scope="col" style="min-width: 170px;">Responsable</th>
-                                        <th scope="col" style="min-width: 145px;">Estimación / Esfuerzo</th>
+                                        <th scope="col" class="d-none d-lg-table-cell" style="min-width: 170px;">Responsable</th>
+                                        <th scope="col" class="d-none d-lg-table-cell" style="min-width: 145px;">Estimación / Esfuerzo</th>
                                         <th scope="col" style="min-width: 175px;">Avance &amp; Estado</th>
                                         <th scope="col" class="text-end" style="min-width: 110px;">Acción</th>
                                     </tr>
@@ -340,7 +340,7 @@ else
                                                         @(string.IsNullOrWhiteSpace(t.Descripcion) ? $"Entrega est.: {t.FechaEntregaEstimada:dd/MM/yyyy}" : t.Descripcion)
                                                     </small>
                                                 </td>
-                                                <td>
+                                                <td class="d-none d-lg-table-cell">
                                                     @if (!string.IsNullOrWhiteSpace(t.ResponsableNombre))
                                                     {
                                                         <div class="d-flex align-items-center gap-2">
@@ -358,7 +358,7 @@ else
                                                         <span class="text-muted small fst-italic">Sin asignar</span>
                                                     }
                                                 </td>
-                                                <td>
+                                                <td class="d-none d-lg-table-cell">
                                                     <span class="badge bg-light text-dark border">
                                                         <i class="bi bi-clock me-1 text-muted"></i>
                                                         @t.HorasReales.ToString("0.#") / @t.HorasEstimadas.ToString("0.#") hrs
@@ -470,6 +470,98 @@ else
                                     }
                                 </tbody>
                             </table>
+                        </div>
+
+                        <!-- Tarjetas de Tareas (móvil) -->
+                        <div class="d-md-none p-3 d-flex flex-column gap-3">
+                            @if (h.Tareas.Count == 0)
+                            {
+                                <p class="text-center text-muted small py-3 mb-0">No hay tareas en esta historia para los filtros seleccionados.</p>
+                            }
+                            @foreach (var t in h.Tareas)
+                            {
+                                <div class="card-custom p-3">
+                                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                                        <a asp-action="Details" asp-route-id="@t.IdTarea" class="fw-semibold text-dark text-decoration-none">@t.Titulo</a>
+                                        @if (t.Atrasada)
+                                        {
+                                            <span class="badge badge-atrasada"><i class="bi bi-exclamation-triangle-fill me-1"></i>Atrasada</span>
+                                        }
+                                        @if (t.Bloqueada)
+                                        {
+                                            <span class="badge badge-bloqueada"><i class="bi bi-cone-striped me-1"></i>Bloqueada</span>
+                                        }
+                                    </div>
+                                    <small class="text-muted d-block mb-2">
+                                        @(string.IsNullOrWhiteSpace(t.Descripcion) ? $"Entrega est.: {t.FechaEntregaEstimada:dd/MM/yyyy}" : t.Descripcion)
+                                    </small>
+                                    <div class="small mb-2">
+                                        @if (!string.IsNullOrWhiteSpace(t.ResponsableNombre))
+                                        {
+                                            <span class="fw-medium text-dark">@t.ResponsableNombre</span> <span class="text-muted">(@t.ResponsableRol)</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted fst-italic">Sin asignar</span>
+                                        }
+                                    </div>
+                                    <div class="small text-muted mb-2">
+                                        <i class="bi bi-clock me-1"></i>@t.HorasReales.ToString("0.#") / @t.HorasEstimadas.ToString("0.#") hrs
+                                        &middot; <i class="bi bi-award text-primary"></i> @t.PuntosEsfuerzo pts esfuerzo
+                                    </div>
+                                    <div class="d-flex align-items-center gap-2 mb-2">
+                                        <div class="progress-thin flex-grow-1">
+                                            <div class="progress-bar @(t.PorcentajeAvance == 100 ? "bg-success" : "bg-primary")" role="progressbar" style="width: @(t.PorcentajeAvance)%; height: 100%;"></div>
+                                        </div>
+                                        <span class="small fw-bold text-dark">@t.PorcentajeAvance%</span>
+                                    </div>
+                                    @if (!sprintCerrado)
+                                    {
+                                        <button type="button"
+                                                class="status-badge-select @ObtenerClaseEstadoTarea(t.Estado) mb-2"
+                                                title="Registrar Checkpoint Inmutable de Avance"
+                                                data-bs-toggle="modal"
+                                                data-bs-target="#modalRegistrarAvance"
+                                                data-id="@t.IdTarea"
+                                                data-titulo="@t.Titulo"
+                                                data-pct="@t.PorcentajeAvance"
+                                                data-estado="@t.Estado"
+                                                onclick="prepararModalCheckpoint(this)">
+                                            <span class="status-dot"></span>
+                                            <span class="status-text">@t.Estado</span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        <span class="status-badge-select @ObtenerClaseEstadoTarea(t.Estado) mb-2">
+                                            <span class="status-dot"></span>
+                                            <span class="status-text">@t.Estado</span>
+                                        </span>
+                                    }
+                                    <div class="d-flex align-items-center gap-3">
+                                        <a asp-action="Details" asp-route-id="@t.IdTarea" class="btn btn-sm btn-outline-primary"><i class="bi bi-clock-history me-1"></i>Historial</a>
+                                        @if (puedeGestionar && !sprintCerrado)
+                                        {
+                                            <button type="button" class="btn btn-sm btn-outline-secondary"
+                                                    data-bs-toggle="modal" data-bs-target="#modalEditarTarea"
+                                                    data-id="@t.IdTarea" data-titulo="@t.Titulo"
+                                                    data-descripcion="@(t.Descripcion ?? "")"
+                                                    data-responsable="@(t.IdResponsable?.ToString() ?? "")"
+                                                    data-puntos="@t.PuntosEsfuerzo"
+                                                    data-horas="@t.HorasEstimadas.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)"
+                                                    data-fecha="@t.FechaEntregaEstimada.ToString("yyyy-MM-dd")"
+                                                    onclick="prepararModalEditarTarea(this)"><i class="bi bi-pencil"></i></button>
+                                            @if (Model.PerfilActual.PuedeEliminarTareas && t.TotalCheckpoints == 0 && t.TotalAprobaciones == 0 && !t.Bloqueada)
+                                            {
+                                                <button type="button" class="btn btn-sm btn-outline-danger"
+                                                        data-bs-toggle="modal" data-bs-target="#modalConfirmarEliminarTarea"
+                                                        data-id="@t.IdTarea" data-titulo="@t.Titulo"
+                                                        onclick="prepararModalEliminarTarea(this)"><i class="bi bi-trash"></i></button>
+                                            }
+                                        }
+                                    </div>
+                                </div>
+                            }
                         </div>
 
                     </div>

@@ -68,6 +68,10 @@ public partial class ScrumApiClient
     public Task<ApiResult<ApiMessageDto>> CambiarEstadoUsuarioAsync(int id, bool activo) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Patch, $"api/usuarios/{id}/estado", new { Activo = activo });
 
+    /// <summary>Guarda el proyecto activo del usuario actual (sesión + Usuarios.IdUltimoProyecto, HU-06).</summary>
+    public Task<ApiResult<ApiMessageDto>> EstablecerUltimoProyectoAsync(int idProyecto) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Patch, "api/usuarios/mi-ultimo-proyecto", new { IdProyecto = idProyecto });
+
     // =========================================================================
     // HU-05: ENDPOINTS DE SPRINTS
     // =========================================================================
@@ -95,12 +99,8 @@ public partial class ScrumApiClient
     public Task<ApiResult<ApiMessageDto>> ActualizarSprintAsync(int id, object payload) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Put, $"api/sprints/{id}", payload);
 
-    public Task<ApiResult<ApiMessageDto>> CambiarEstadoSprintAsync(int id, string nuevoEstado, string? destinoIncompletas = null) =>
-        EnviarAsync<ApiMessageDto>(HttpMethod.Patch, $"api/sprints/{id}/estado", new
-        {
-            NuevoEstado = nuevoEstado,
-            DestinoIncompletas = destinoIncompletas
-        });
+    public Task<ApiResult<ApiMessageDto>> CambiarEstadoSprintAsync(int id, string nuevoEstado) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Patch, $"api/sprints/{id}/estado", new { NuevoEstado = nuevoEstado });
 
     public Task<ApiResult<ApiMessageDto>> EliminarSprintAsync(int id) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Delete, $"api/sprints/{id}");
@@ -109,16 +109,21 @@ public partial class ScrumApiClient
     // HU-07: ENDPOINTS DE TAREAS, SPRINT BACKLOG, CHECKPOINTS Y APROBACIONES
     // =========================================================================
 
-    public Task<ApiResult<TareaCatalogosViewModel>> ObtenerCatalogosTareasAsync() =>
-        EnviarAsync<TareaCatalogosViewModel>(HttpMethod.Get, "api/tareas/catalogos");
+    public Task<ApiResult<TareaCatalogosViewModel>> ObtenerCatalogosTareasAsync(int? idProyecto = null)
+    {
+        var url = "api/tareas/catalogos" + (idProyecto.HasValue ? $"?idProyecto={idProyecto.Value}" : "");
+        return EnviarAsync<TareaCatalogosViewModel>(HttpMethod.Get, url);
+    }
 
     public Task<ApiResult<SprintBacklogApiDto>> ObtenerSprintBacklogAsync(
+        int? idProyecto = null,
         int? idSprint = null,
         int? idResponsable = null,
         string? estado = null,
         string? buscar = null)
     {
         var query = new List<string>();
+        if (idProyecto.HasValue && idProyecto.Value > 0) query.Add($"idProyecto={idProyecto.Value}");
         if (idSprint.HasValue && idSprint.Value > 0) query.Add($"idSprint={idSprint.Value}");
         if (idResponsable.HasValue && idResponsable.Value > 0) query.Add($"idResponsable={idResponsable.Value}");
         if (!string.IsNullOrWhiteSpace(estado)) query.Add($"estado={Uri.EscapeDataString(estado.Trim())}");
@@ -129,12 +134,14 @@ public partial class ScrumApiClient
     }
 
     public Task<ApiResult<List<TareaItemViewModel>>> ObtenerTareasAsync(
+        int? idProyecto = null,
         int? idSprint = null,
         int? idResponsable = null,
         string? estado = null,
         string? buscar = null)
     {
         var query = new List<string>();
+        if (idProyecto.HasValue && idProyecto.Value > 0) query.Add($"idProyecto={idProyecto.Value}");
         if (idSprint.HasValue && idSprint.Value > 0) query.Add($"idSprint={idSprint.Value}");
         if (idResponsable.HasValue && idResponsable.Value > 0) query.Add($"idResponsable={idResponsable.Value}");
         if (!string.IsNullOrWhiteSpace(estado)) query.Add($"estado={Uri.EscapeDataString(estado.Trim())}");

@@ -10,37 +10,32 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// Consume la Minimal API (Gestor-proyectos-scrum.Api) mediante ScrumApiClient;
 /// no accede directamente a MySQL.
 /// Admin, PO y SM planifican; aceptar/rechazar solo Admin y PO. Cliente es la vista
-/// cliente (Miembro del Equipo), por eso cada acción lleva su propio [Authorize].
+/// cliente (Desarrollador), por eso cada acción lleva su propio [Authorize].
 /// </summary>
 public class PlanificacionController : Controller
 {
     private readonly ScrumApiClient _apiClient;
     private readonly UsuarioActual _usuarioActual;
+    private readonly ProyectoActivoService _proyectoActivo;
 
-    public PlanificacionController(ScrumApiClient apiClient, UsuarioActual usuarioActual)
+    public PlanificacionController(ScrumApiClient apiClient, UsuarioActual usuarioActual, ProyectoActivoService proyectoActivo)
     {
         _apiClient = apiClient;
         _usuarioActual = usuarioActual;
+        _proyectoActivo = proyectoActivo;
     }
 
     [Authorize(Roles = Permisos.PlanificacionVer)]
-    public async Task<IActionResult> Index(int? idProyecto, int? idSprint)
+    public async Task<IActionResult> Index(int? idSprint)
     {
-        var proyectosRes = await _apiClient.ObtenerProyectosAbiertosAsync();
-        var proyectos = proyectosRes.Datos ?? new List<ProyectoOpcion>();
-
-        var modelo = new PlanificacionIndexViewModel { Proyectos = proyectos };
-
-        if (proyectos.Count == 0)
+        var idProyectoActivo = _proyectoActivo.IdProyecto;
+        if (idProyectoActivo is null)
         {
-            return View(modelo);
+            return RedirectToAction("Index", "Home");
         }
 
-        if (idProyecto is null || !proyectos.Any(p => p.IdProyecto == idProyecto))
-        {
-            idProyecto = proyectos.FirstOrDefault(p => p.Estado == "Activo")?.IdProyecto
-                ?? proyectos.First().IdProyecto;
-        }
+        int? idProyecto = idProyectoActivo.Value;
+        var modelo = new PlanificacionIndexViewModel();
 
         modelo.IdProyecto = idProyecto;
 
@@ -55,6 +50,7 @@ public class PlanificacionController : Controller
 
         modelo.IdSprint = idSprint;
         modelo.HistoriasNoTerminadas = (await _apiClient.ObtenerHistoriasNoTerminadasAsync(idProyecto.Value)).Datos ?? new List<HistoriaNoTerminadaItem>();
+        modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(idProyecto.Value)).Datos;
 
         if (idSprint is null)
         {
@@ -70,25 +66,17 @@ public class PlanificacionController : Controller
     }
 
     [HttpGet]
-    [Authorize(Roles = Permisos.Miembro)]
-    public async Task<IActionResult> Cliente(int? idProyecto, int? idSprint)
+    [Authorize(Roles = Permisos.Desarrollador)]
+    public async Task<IActionResult> Cliente(int? idSprint)
     {
-        var proyectos = (await _apiClient.ObtenerProyectosDeMiembroAsync()).Datos ?? new List<ProyectoOpcion>();
-        var modelo = new PlanificacionClienteViewModel { Proyectos = proyectos };
-
-        if (proyectos.Count == 0)
+        var idProyectoActivo = _proyectoActivo.IdProyecto;
+        if (idProyectoActivo is null)
         {
-            return View(modelo);
+            return RedirectToAction("InicioCliente", "Home");
         }
 
-        if (idProyecto is not null && !proyectos.Any(p => p.IdProyecto == idProyecto))
-        {
-            TempData["Error"] = "No tienes acceso a ese proyecto.";
-            return RedirectToAction(nameof(Cliente));
-        }
-
-        idProyecto ??= proyectos.First().IdProyecto;
-        modelo.IdProyecto = idProyecto;
+        int? idProyecto = idProyectoActivo.Value;
+        var modelo = new PlanificacionClienteViewModel { IdProyecto = idProyecto };
 
         var sprints = (await _apiClient.ObtenerSprintsDelProyectoClienteAsync(idProyecto.Value)).Datos ?? new List<SprintOpcion>();
         modelo.Sprints = sprints;
@@ -96,7 +84,7 @@ public class PlanificacionController : Controller
         if (idSprint is not null && !sprints.Any(s => s.IdSprint == idSprint))
         {
             TempData["Error"] = "Ese Sprint no pertenece a este proyecto.";
-            return RedirectToAction(nameof(Cliente), new { idProyecto });
+            return RedirectToAction(nameof(Cliente));
         }
 
         idSprint ??= sprints.FirstOrDefault()?.IdSprint;
@@ -243,6 +231,25 @@ public class PlanificacionController : Controller
         TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
             ? resultado.Datos?.Mensaje ?? "La historia se replanificó al nuevo Sprint."
             : resultado.Error ?? "No fue posible replanificar la historia.";
+
+        return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.PlanificacionPlanificar)]
+    public async Task<IActionResult> TrasladarPendientes(int idProyecto, int idSprint, int idSprintDestino)
+    {
+        if (!_usuarioActual.PuedePlanificarSprint())
+        {
+            TempData["Error"] = "No tienes permisos para planificar el Sprint.";
+            return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
+        }
+
+        var resultado = await _apiClient.TrasladarPendientesAsync(idProyecto, idSprintDestino);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Las historias no terminadas se trasladaron al nuevo Sprint."
+            : resultado.Error ?? "No fue posible trasladar las historias no terminadas.";
 
         return RedirectToAction(nameof(Index), new { idProyecto, idSprint });
     }
