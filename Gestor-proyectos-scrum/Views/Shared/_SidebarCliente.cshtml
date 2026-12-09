@@ -43,11 +43,10 @@
             <i class="bi bi-suit-spade"></i>
             <span>Planning Poker</span>
         </a>
-        <span class="sidebar-nav-link disabled" aria-disabled="true" title="Próximamente (Proyecto Final)">
+        <a asp-controller="Tablero" asp-action="Index" class="sidebar-nav-link@(EsActivo("Tablero"))">
             <i class="bi bi-columns-gap"></i>
             <span>Tablero</span>
-            <span class="badge-proximamente">Próximamente</span>
-        </span>
+        </a>
         <span class="sidebar-nav-link disabled" aria-disabled="true" title="Próximamente (Proyecto Final)">
             <i class="bi bi-chat-square-text"></i>
             <span>Retrospectiva</span>
