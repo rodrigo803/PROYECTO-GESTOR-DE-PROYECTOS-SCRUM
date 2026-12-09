@@ -70,6 +70,8 @@ public class ReunionesController : Controller
             return RedirectToAction(nameof(Index));
         }
 
+        var miembrosRes = await _apiClient.ObtenerDetalleProyectoAsync(detalleRes.Datos.Reunion.IdProyecto);
+
         var vm = new ReunionDetailsViewModel
         {
             Reunion = detalleRes.Datos.Reunion,
@@ -78,6 +80,7 @@ public class ReunionesController : Controller
             EvidenciaDiaria = detalleRes.Datos.EvidenciaDiaria,
             HistoriasRevision = detalleRes.Datos.HistoriasRevision,
             Acuerdos = detalleRes.Datos.Acuerdos,
+            MiembrosProyecto = miembrosRes.Datos?.Miembros ?? new List<ProyectoMiembroItem>(),
             PerfilActual = await perfilTask
         };
 
@@ -121,6 +124,9 @@ public class ReunionesController : Controller
 
         var vm = await ConstruirFormularioAsync(idProyecto.Value);
         vm.Tipo = "Diaria";
+        // Entrega final: al crear una reunión nueva, todos los miembros del proyecto quedan
+        // marcados como participantes por defecto (se pueden desmarcar antes de guardar).
+        vm.ParticipantesIds = vm.MiembrosDisponibles.Select(m => m.IdUsuario).ToList();
         return View(vm);
     }
 

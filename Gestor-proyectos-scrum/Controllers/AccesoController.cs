@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Gestor_proyectos_scrum.Services;
+using System.Linq;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -73,12 +74,38 @@ public class AccesoController : Controller
             _proyectoActivo.Limpiar();
         }
 
-        if (!string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl))
+        var returnUrlValido = !string.IsNullOrWhiteSpace(returnUrl) && Url.IsLocalUrl(returnUrl)
+            && (usuario.RolNombre != Permisos.Desarrollador || EsRutaDeVistaCliente(returnUrl));
+
+        if (returnUrlValido)
         {
-            return LocalRedirect(returnUrl);
+            return LocalRedirect(returnUrl!);
         }
 
         return RedirectToInicio(usuario.RolNombre);
+    }
+
+    // Entrega final: rutas que un Desarrollador puede ver (vista cliente propia o pantallas
+    // compartidas con PO/SM que ya filtran por rol, como Reuniones y Planning Poker). Cualquier
+    // otra ruta (incluida "/", que cae en Home/Index administrativo) se considera administrativa
+    // y se ignora como ReturnUrl para no terminar en Acceso denegado.
+    private static readonly string[] RutasDeVistaCliente =
+    {
+        "/home/iniciocliente",
+        "/impedimentos/cliente", "/impedimentos/detallecliente",
+        "/planificacion/cliente",
+        "/backlog/cliente",
+        "/proyectos/cliente", "/proyectos/detallecliente",
+        "/reuniones",
+        "/planningpoker",
+        "/tareas/cliente", "/tareas/detallecliente",
+        "/acceso"
+    };
+
+    private static bool EsRutaDeVistaCliente(string returnUrl)
+    {
+        var ruta = returnUrl.Split('?')[0].TrimEnd('/').ToLowerInvariant();
+        return ruta.Length > 0 && RutasDeVistaCliente.Any(p => ruta == p || ruta.StartsWith(p + "/"));
     }
 
     /// <summary>La vista depende del rol: Administrador va directo a Usuarios (es lo único que

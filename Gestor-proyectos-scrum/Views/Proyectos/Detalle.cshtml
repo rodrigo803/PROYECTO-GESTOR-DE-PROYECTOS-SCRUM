@@ -182,7 +182,7 @@
                                         <select name="nuevoRol" class="form-select form-select-sm" style="width:auto;" onchange="this.form.submit()" aria-label="Cambiar rol">
                                             <option value="Product Owner" selected="@(miembro.RolProyecto == "Product Owner")">Product Owner</option>
                                             <option value="Scrum Master" selected="@(miembro.RolProyecto == "Scrum Master")">Scrum Master</option>
-                                            <option value="Developer" selected="@(miembro.RolProyecto == "Developer")">Developer</option>
+                                            <option value="Desarrollador" selected="@(miembro.RolProyecto == "Desarrollador")">Desarrollador</option>
                                             <option value="Stakeholder" selected="@(miembro.RolProyecto == "Stakeholder")">Stakeholder</option>
                                         </select>
                                     </form>
@@ -215,7 +215,7 @@
                         }
                     </select>
                     <select name="rolProyecto" class="form-select form-select-sm" style="max-width: 170px;" aria-label="Rol del nuevo miembro">
-                        <option value="Developer">Developer</option>
+                        <option value="Desarrollador">Desarrollador</option>
                         <option value="Product Owner">Product Owner</option>
                         <option value="Scrum Master">Scrum Master</option>
                         <option value="Stakeholder">Stakeholder</option>
@@ -304,7 +304,7 @@
 
             <h6 class="fw-bold text-dark mb-2">Capacidad del Sprint</h6>
             @{
-                var developers = Model.Miembros.Where(m => m.RolProyecto == "Developer").ToList();
+                var developers = Model.Miembros.Where(m => m.RolProyecto == "Desarrollador").ToList();
             }
             @if (Model.PuedeEditarCapacidad)
             {
@@ -319,7 +319,7 @@
 
                     @if (!developers.Any())
                     {
-                        <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Developer) para asignarles capacidad.</p>
+                        <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Desarrollador) para asignarles capacidad.</p>
                     }
                     else
                     {
@@ -359,7 +359,7 @@
                 </dl>
                 @if (!developers.Any())
                 {
-                    <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Developer).</p>
+                    <p class="text-muted small">Este proyecto todavía no tiene desarrolladores (rol Desarrollador).</p>
                 }
                 else
                 {

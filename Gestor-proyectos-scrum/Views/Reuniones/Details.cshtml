@@ -276,21 +276,22 @@
                                 <span class="small fw-semibold">@h.Codigo &mdash; @h.Quiero</span>
                                 @if (h.Resultado is not null)
                                 {
-                                    <span class="badge @(h.Resultado == "Aprobado" ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">@h.Resultado</span>
+                                    <span class="badge @(h.Resultado == "Aprobado" ? "bg-success-subtle text-success" : "bg-danger-subtle text-danger")">@(h.Resultado == "Aprobado" ? "Aceptada" : "Rechazada")</span>
                                 }
                             </div>
                             @if (!string.IsNullOrWhiteSpace(h.Comentario))
                             {
                                 <div class="small text-muted mb-2">"@h.Comentario"</div>
                             }
-                            @if (puedeAprobarCriterios && noCancelada)
+                            @if (h.Resultado is null && puedeAprobarCriterios && noCancelada)
                             {
                                 <div class="d-flex flex-wrap gap-2">
-                                    <form asp-action="RetroalimentarHistoria" method="post" class="d-flex gap-1">
+                                    <form asp-action="RetroalimentarHistoria" method="post" class="d-flex gap-1" onsubmit="return pedirComentarioAceptar(this);">
                                         @Html.AntiForgeryToken()
                                         <input type="hidden" name="IdReunion" value="@r.IdReunion" />
                                         <input type="hidden" name="IdHistoria" value="@h.IdHistoria" />
                                         <input type="hidden" name="Resultado" value="Aprobado" />
+                                        <input type="hidden" name="Comentario" class="comentario-aceptar" />
                                         <button type="submit" class="btn btn-sm btn-success">Aceptar</button>
                                     </form>
                                     <form asp-action="RetroalimentarHistoria" method="post" class="d-flex gap-1" onsubmit="return pedirComentarioRechazo(this);">
@@ -356,22 +357,29 @@
                         <label class="form-label small">Descripción</label>
                         <input name="Descripcion" class="form-control form-control-sm" maxlength="300" required />
                     </div>
-                    <div class="row g-2 mb-2">
-                        <div class="col-7">
-                            <label class="form-label small">Responsable</label>
-                            <select name="IdResponsable" class="form-select form-select-sm" required>
-                                @foreach (var p in Model.Participantes)
-                                {
-                                    <option value="@p.IdUsuario">@p.NombreCompleto</option>
-                                }
-                            </select>
+                    @if (!Model.MiembrosProyecto.Any())
+                    {
+                        <p class="text-muted small">Agrega participantes a la reunión para asignar responsables.</p>
+                    }
+                    else
+                    {
+                        <div class="row g-2 mb-2">
+                            <div class="col-7">
+                                <label class="form-label small">Responsable</label>
+                                <select name="IdResponsable" class="form-select form-select-sm" required>
+                                    @foreach (var p in Model.MiembrosProyecto)
+                                    {
+                                        <option value="@p.IdUsuario">@p.NombreCompleto</option>
+                                    }
+                                </select>
+                            </div>
+                            <div class="col-5">
+                                <label class="form-label small">Fecha límite</label>
+                                <input name="FechaLimite" type="date" class="form-control form-control-sm" required />
+                            </div>
                         </div>
-                        <div class="col-5">
-                            <label class="form-label small">Fecha límite</label>
-                            <input name="FechaLimite" type="date" class="form-control form-control-sm" required />
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary w-100">Registrar acuerdo</button>
+                        <button type="submit" class="btn btn-primary w-100">Registrar acuerdo</button>
+                    }
                 </form>
             }
         </div>
@@ -437,6 +445,12 @@
             return false;
         }
         form.querySelector('.comentario-rechazo').value = comentario.trim();
+        return true;
+    }
+
+    function pedirComentarioAceptar(form) {
+        var comentario = prompt('Comentario al aceptar (opcional):');
+        form.querySelector('.comentario-aceptar').value = comentario ? comentario.trim() : '';
         return true;
     }
 </script>

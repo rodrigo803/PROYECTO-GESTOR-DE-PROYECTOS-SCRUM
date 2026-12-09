@@ -123,6 +123,10 @@ public class ReunionDetailsViewModel
     /// <summary>Entrega final: acuerdos de la reunión.</summary>
     public List<AcuerdoReunionItem> Acuerdos { get; set; } = new();
 
+    /// <summary>Entrega final: miembros del proyecto, para elegir Responsable al crear un acuerdo
+    /// (la reunión puede no tener participantes registrados).</summary>
+    public List<ProyectoMiembroItem> MiembrosProyecto { get; set; } = new();
+
     /// <summary>Entrega final: tareas propias del Desarrollador actual, para vincular un impedimento desde el Daily.</summary>
     public List<TareaItemViewModel> MisTareas { get; set; } = new();
 

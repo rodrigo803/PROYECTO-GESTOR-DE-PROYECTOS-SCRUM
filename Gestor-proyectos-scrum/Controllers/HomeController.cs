@@ -28,9 +28,16 @@ namespace Gestor_proyectos_scrum.Controllers
             _proyectoActivo = proyectoActivo;
         }
 
-        [Authorize(Roles = Permisos.DashboardAcceso)]
+        // Entrega final: Desarrollador no gestiona el Dashboard administrativo, pero "/" cae aquí
+        // por ser la ruta por defecto; en vez de Acceso denegado, se manda a su propio inicio.
+        [Authorize(Roles = Permisos.DashboardAcceso + "," + Permisos.Desarrollador)]
         public async Task<IActionResult> Index()
         {
+            if (User.IsInRole(Permisos.Desarrollador))
+            {
+                return RedirectToAction(nameof(InicioCliente));
+            }
+
             var modelo = await ConstruirSeleccionProyectoActivoAsync();
 
             // Fase 3: proyección de entrega del proyecto activo, solo para PO/SM (DashboardAcceso).

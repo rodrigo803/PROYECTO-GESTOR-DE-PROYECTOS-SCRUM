@@ -45,8 +45,8 @@ public partial class ScrumApiClient
     public Task<ApiResult<ApiMessageDto>> QuitarHistoriaAsync(int idSprint, int idHistoria) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/sprints/{idSprint}/historias/{idHistoria}/quitar");
 
-    public Task<ApiResult<ApiMessageDto>> AceptarHistoriaAsync(int idSprint, int idHistoria) =>
-        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/sprints/{idSprint}/historias/{idHistoria}/aceptar");
+    public Task<ApiResult<ApiMessageDto>> AceptarHistoriaAsync(int idSprint, int idHistoria, string? comentario = null) =>
+        EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/sprints/{idSprint}/historias/{idHistoria}/aceptar", new { Comentario = comentario });
 
     public Task<ApiResult<ApiMessageDto>> RechazarHistoriaAsync(int idSprint, int idHistoria, string comentario) =>
         EnviarAsync<ApiMessageDto>(HttpMethod.Post, $"api/planificacion/sprints/{idSprint}/historias/{idHistoria}/rechazar", new { Comentario = comentario });
