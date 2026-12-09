@@ -12,10 +12,15 @@ namespace Gestor_proyectos_scrum.Api.Endpoints;
 public static class ImpedimentosEndpoints
 {
     private static readonly string[] SeveridadesValidas = ["Crítica", "Alta", "Media", "Baja"];
-    private static readonly string[] EstadosValidos = ["Abierto", "En atención", "Resuelto"];
+    private static readonly string[] EstadosValidos = ["Abierto", "En atención", "Resuelto", "Cancelado"];
     private static readonly string[] RolesLectura = { RolNombres.ProductOwner, RolNombres.ScrumMaster };
     private static readonly string[] RolesGestion = { RolNombres.ScrumMaster };
     private static readonly string[] RolesRegistrar = { RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador };
+
+    /// <summary>Entrega final: comentar y ver el detalle propio no son por rol sino por relación
+    /// con el impedimento (quien lo reportó, su responsable de atención, o cualquier Scrum Master);
+    /// este arreglo solo abre la puerta del rol, la relación se valida dentro de cada endpoint.</summary>
+    private static readonly string[] RolesComentar = { RolNombres.ProductOwner, RolNombres.ScrumMaster, RolNombres.Desarrollador };
 
     private const string SqlImpedimentoBase = @"
         SELECT
@@ -45,8 +50,8 @@ public static class ImpedimentosEndpoints
     {
         var group = app.MapGroup("/api/impedimentos").WithTags("HU-09 Impedimentos");
 
-        // GET /api/impedimentos?idProyecto=&estado=&severidad= (PO ve, SM gestiona)
-        group.MapGet("/", async (int idProyecto, string? estado, string? severidad, HttpContext httpContext, ConexionDbApi db) =>
+        // GET /api/impedimentos?idProyecto=&estado=&severidad=&idResponsable= (PO ve, SM gestiona)
+        group.MapGet("/", async (int idProyecto, string? estado, string? severidad, int? idResponsable, HttpContext httpContext, ConexionDbApi db) =>
         {
             using var conexion = await db.CrearConexionAbiertaAsync();
 
@@ -68,7 +73,7 @@ public static class ImpedimentosEndpoints
             {
                 if (!EstadosValidos.Contains(estado.Trim()))
                 {
-                    return Results.BadRequest(new ApiErrorResponse("El filtro de estado debe ser 'Abierto', 'En atención' o 'Resuelto'."));
+                    return Results.BadRequest(new ApiErrorResponse("El filtro de estado debe ser 'Abierto', 'En atención', 'Resuelto' o 'Cancelado'."));
                 }
 
                 sql += " AND i.Estado = @Estado";
@@ -86,9 +91,15 @@ public static class ImpedimentosEndpoints
                 parametros.Add("Severidad", severidad.Trim());
             }
 
+            if (idResponsable.HasValue && idResponsable > 0)
+            {
+                sql += " AND i.IdResponsable = @IdResponsable";
+                parametros.Add("IdResponsable", idResponsable.Value);
+            }
+
             sql += @"
                 ORDER BY
-                    CASE WHEN i.Estado = 'Resuelto' THEN 1 ELSE 0 END,
+                    CASE WHEN i.Estado IN ('Resuelto', 'Cancelado') THEN 1 ELSE 0 END,
                     CASE i.Severidad
                         WHEN 'Crítica' THEN 1
                         WHEN 'Alta' THEN 2
@@ -98,7 +109,22 @@ public static class ImpedimentosEndpoints
                     i.FechaReporte ASC;";
 
             var impedimentos = await conexion.QueryAsync<ImpedimentoDto>(sql, parametros);
-            return Results.Ok(impedimentos.ToList());
+
+            var indicadores = await conexion.QueryFirstOrDefaultAsync<ImpedimentosIndicadoresDto>(@"
+                SELECT
+                    SUM(CASE WHEN i.Estado = 'Abierto' THEN 1 ELSE 0 END) AS Abiertos,
+                    SUM(CASE WHEN i.Estado = 'En atención' THEN 1 ELSE 0 END) AS EnAtencion,
+                    SUM(CASE WHEN i.Estado = 'Resuelto' THEN 1 ELSE 0 END) AS Resueltos,
+                    SUM(CASE WHEN i.Estado = 'Cancelado' THEN 1 ELSE 0 END) AS Cancelados,
+                    (SELECT AVG(DATEDIFF(i2.FechaResolucion, i2.FechaReporte))
+                     FROM Impedimentos i2 INNER JOIN Sprints s2 ON s2.IdSprint = i2.IdSprint
+                     WHERE s2.IdProyecto = @IdProyecto AND i2.Estado = 'Resuelto') AS DiasPromedioResolucion
+                FROM Impedimentos i
+                INNER JOIN Sprints s ON s.IdSprint = i.IdSprint
+                WHERE s.IdProyecto = @IdProyecto;",
+                new { IdProyecto = idProyecto }) ?? new ImpedimentosIndicadoresDto();
+
+            return Results.Ok(new ImpedimentosListadoDto { Impedimentos = impedimentos.ToList(), Indicadores = indicadores });
         })
         .RequireRoles(RolesLectura);
 
@@ -151,16 +177,24 @@ public static class ImpedimentosEndpoints
                 return Results.NotFound(new ApiErrorResponse($"No se encontró el impedimento con ID {id}."));
             }
 
-            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, impedimento.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            var idActorDetalle = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, impedimento.IdProyecto, idActorDetalle))
             {
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            // Entrega final: el Desarrollador solo puede ver el detalle si lo reportó o es su responsable.
+            if (RequireRolesFilter.ObtenerRolUsuarioActual(httpContext) == RolNombres.Desarrollador
+                && impedimento.IdReportadoPor != idActorDetalle && impedimento.IdResponsable != idActorDetalle)
+            {
+                return Results.Json(new ApiErrorResponse("Solo puedes ver los impedimentos que reportaste o que tienes asignados."), statusCode: StatusCodes.Status403Forbidden);
             }
 
             var seguimiento = (await conexion.QueryAsync<SeguimientoImpedimentoDto>(@"
                 SELECT
                     si.IdSeguimiento, si.IdImpedimento, si.IdUsuario,
                     CONCAT(u.Nombre, ' ', u.Apellidos) AS UsuarioNombre,
-                    si.Comentario, si.EstadoNuevo, si.Fecha
+                    si.Comentario, si.Evidencia, si.EstadoNuevo, si.Fecha
                 FROM SeguimientoImpedimentos si
                 INNER JOIN Usuarios u ON u.IdUsuario = si.IdUsuario
                 WHERE si.IdImpedimento = @IdImpedimento
@@ -169,7 +203,51 @@ public static class ImpedimentosEndpoints
 
             return Results.Ok(new ImpedimentoDetalleDto { Impedimento = impedimento, Seguimiento = seguimiento });
         })
-        .RequireRoles(RolesLectura);
+        .RequireRoles(RolesRegistrar);
+
+        // GET /api/impedimentos/asignados-a-mi?idProyecto= (Entrega final, HU-09 punto 3: el
+        // responsable de atención, sea cual sea su rol, ve en su Dashboard lo que tiene asignado)
+        group.MapGet("/asignados-a-mi", async (int idProyecto, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
+            if (idProyecto <= 0 || !await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var impedimentos = await conexion.QueryAsync<ImpedimentoDto>(
+                SqlImpedimentoBase + @"
+                WHERE s.IdProyecto = @IdProyecto AND i.IdResponsable = @IdActor AND i.Estado IN ('Abierto', 'En atención')
+                ORDER BY i.FechaReporte ASC;",
+                new { IdProyecto = idProyecto, IdActor = idActor });
+
+            return Results.Ok(impedimentos.ToList());
+        })
+        .RequireRoles(RolesRegistrar);
+
+        // GET /api/impedimentos/mios?idProyecto= (Entrega final, HU-09 punto 5: vista cliente del
+        // Desarrollador, lo que reportó y lo que tiene asignado, en cualquier estado)
+        group.MapGet("/mios", async (int idProyecto, HttpContext httpContext, ConexionDbApi db) =>
+        {
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+
+            if (idProyecto <= 0 || !await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, idProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var impedimentos = await conexion.QueryAsync<ImpedimentoDto>(
+                SqlImpedimentoBase + @"
+                WHERE s.IdProyecto = @IdProyecto AND (i.IdReportadoPor = @IdActor OR i.IdResponsable = @IdActor)
+                ORDER BY CASE WHEN i.Estado IN ('Resuelto', 'Cancelado') THEN 1 ELSE 0 END, i.FechaReporte DESC;",
+                new { IdProyecto = idProyecto, IdActor = idActor });
+
+            return Results.Ok(impedimentos.ToList());
+        })
+        .RequireRoles(RolesRegistrar);
 
         // POST /api/impedimentos (cualquier miembro del proyecto: PO, SM o Desarrollador)
         group.MapPost("/", async (
@@ -290,9 +368,9 @@ public static class ImpedimentosEndpoints
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (string.Equals(impedimento.Estado, "Resuelto", StringComparison.OrdinalIgnoreCase))
+            if (impedimento.Estado is "Resuelto" or "Cancelado")
             {
-                return Results.BadRequest(new ApiErrorResponse("No se puede cambiar la severidad de un impedimento ya Resuelto."));
+                return Results.BadRequest(new ApiErrorResponse($"No se puede cambiar la severidad de un impedimento ya {impedimento.Estado}."));
             }
 
             var severidadNueva = req.Severidad.Trim();
@@ -331,9 +409,9 @@ public static class ImpedimentosEndpoints
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (string.Equals(impedimento.Estado, "Resuelto", StringComparison.OrdinalIgnoreCase))
+            if (impedimento.Estado is "Resuelto" or "Cancelado")
             {
-                return Results.BadRequest(new ApiErrorResponse("No se puede reasignar el responsable de un impedimento ya Resuelto."));
+                return Results.BadRequest(new ApiErrorResponse($"No se puede reasignar el responsable de un impedimento ya {impedimento.Estado}."));
             }
 
             var responsable = await conexion.QueryFirstOrDefaultAsync<(int IdUsuario, string Nombre, string Apellidos)>(
@@ -390,9 +468,9 @@ public static class ImpedimentosEndpoints
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (string.Equals(impedimento.Estado, "Resuelto", StringComparison.OrdinalIgnoreCase))
+            if (impedimento.Estado is "Resuelto" or "Cancelado")
             {
-                return Results.BadRequest(new ApiErrorResponse("No tiene sentido llevar a reunión un impedimento ya Resuelto."));
+                return Results.BadRequest(new ApiErrorResponse($"No tiene sentido llevar a reunión un impedimento ya {impedimento.Estado}."));
             }
 
             await conexion.ExecuteAsync(
@@ -442,9 +520,9 @@ public static class ImpedimentosEndpoints
                 return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
             }
 
-            if (string.Equals(impedimento.Estado, "Resuelto", StringComparison.OrdinalIgnoreCase))
+            if (impedimento.Estado is "Resuelto" or "Cancelado")
             {
-                return Results.Conflict(new ApiErrorResponse("Este impedimento ya está Resuelto."));
+                return Results.Conflict(new ApiErrorResponse($"Este impedimento ya está {impedimento.Estado}."));
             }
 
             if (impedimento.IdResponsable is null)
@@ -473,14 +551,160 @@ public static class ImpedimentosEndpoints
             return Results.Ok(new ApiMessageResponse("Impedimento resuelto correctamente.", id));
         })
         .RequireRoles(RolesGestion);
+
+        // POST /api/impedimentos/{id:int}/reabrir (Requiere rol: Scrum Master; motivo obligatorio)
+        group.MapPost("/{id:int}/reabrir", async (
+            int id,
+            ReabrirImpedimentoRequest req,
+            HttpContext httpContext,
+            ConexionDbApi db,
+            AuditoriaService auditoria) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Trim().Length > 500)
+            {
+                return Results.BadRequest(new ApiErrorResponse("El motivo para reabrir es obligatorio y no debe superar los 500 caracteres."));
+            }
+
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var impedimento = await ObtenerImpedimentoPorIdAsync(conexion, id);
+            if (impedimento is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el impedimento con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, impedimento.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (impedimento.Estado is not ("Resuelto" or "Cancelado"))
+            {
+                return Results.BadRequest(new ApiErrorResponse("Solo se puede reabrir un impedimento Resuelto o Cancelado."));
+            }
+
+            var motivo = req.Motivo.Trim();
+
+            await conexion.ExecuteAsync(@"
+                UPDATE Impedimentos
+                SET Estado = 'Abierto', CausaRaiz = NULL, Solucion = NULL, FechaResolucion = NULL
+                WHERE IdImpedimento = @IdImpedimento;",
+                new { IdImpedimento = id });
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            await RegistrarSeguimientoAsync(conexion, id, idActor, $"Reabierto. Motivo: {motivo}", "Abierto", null);
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Reabrir", "Impedimentos", id,
+                $"Impedimento #{id}: reabierto desde {impedimento.Estado}. Motivo: {motivo}.");
+
+            return Results.Ok(new ApiMessageResponse("Impedimento reabierto correctamente.", id));
+        })
+        .RequireRoles(RolesGestion);
+
+        // POST /api/impedimentos/{id:int}/cancelar (Requiere rol: Scrum Master; motivo obligatorio)
+        group.MapPost("/{id:int}/cancelar", async (
+            int id,
+            CancelarImpedimentoRequest req,
+            HttpContext httpContext,
+            ConexionDbApi db,
+            AuditoriaService auditoria) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Motivo) || req.Motivo.Trim().Length > 500)
+            {
+                return Results.BadRequest(new ApiErrorResponse("El motivo para cancelar es obligatorio y no debe superar los 500 caracteres."));
+            }
+
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var impedimento = await ObtenerImpedimentoPorIdAsync(conexion, id);
+            if (impedimento is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el impedimento con ID {id}."));
+            }
+
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, impedimento.IdProyecto, RequireRolesFilter.ObtenerIdUsuarioActual(httpContext)))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            if (impedimento.Estado is "Resuelto" or "Cancelado")
+            {
+                return Results.BadRequest(new ApiErrorResponse($"Este impedimento ya está {impedimento.Estado}."));
+            }
+
+            var motivo = req.Motivo.Trim();
+
+            await conexion.ExecuteAsync(
+                "UPDATE Impedimentos SET Estado = 'Cancelado' WHERE IdImpedimento = @IdImpedimento;",
+                new { IdImpedimento = id });
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            await RegistrarSeguimientoAsync(conexion, id, idActor, $"Cancelado. Motivo: {motivo}", "Cancelado", null);
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Cancelar", "Impedimentos", id,
+                $"Impedimento #{id}: cancelado. Motivo: {motivo}.");
+
+            return Results.Ok(new ApiMessageResponse("Impedimento cancelado correctamente.", id));
+        })
+        .RequireRoles(RolesGestion);
+
+        // POST /api/impedimentos/{id:int}/comentarios (Entrega final, HU-09 punto 2: no es por rol,
+        // solo puede comentar quien lo reportó, su responsable de atención, o el Scrum Master)
+        group.MapPost("/{id:int}/comentarios", async (
+            int id,
+            ComentarImpedimentoRequest req,
+            HttpContext httpContext,
+            ConexionDbApi db,
+            AuditoriaService auditoria) =>
+        {
+            if (string.IsNullOrWhiteSpace(req.Comentario) || req.Comentario.Trim().Length > 500)
+            {
+                return Results.BadRequest(new ApiErrorResponse("El comentario es obligatorio y no debe superar los 500 caracteres."));
+            }
+
+            if (req.Evidencia is not null && req.Evidencia.Trim().Length > 300)
+            {
+                return Results.BadRequest(new ApiErrorResponse("La evidencia no debe superar los 300 caracteres."));
+            }
+
+            using var conexion = await db.CrearConexionAbiertaAsync();
+            var impedimento = await ObtenerImpedimentoPorIdAsync(conexion, id);
+            if (impedimento is null)
+            {
+                return Results.NotFound(new ApiErrorResponse($"No se encontró el impedimento con ID {id}."));
+            }
+
+            var idActor = RequireRolesFilter.ObtenerIdUsuarioActual(httpContext);
+            if (!await MembresiaHelper.EsMiembroDeProyectoAsync(conexion, impedimento.IdProyecto, idActor))
+            {
+                return Results.Json(new ApiErrorResponse("No tienes acceso a ese proyecto."), statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var esScrumMaster = RequireRolesFilter.ObtenerRolUsuarioActual(httpContext) == RolNombres.ScrumMaster;
+            if (!esScrumMaster && impedimento.IdReportadoPor != idActor && impedimento.IdResponsable != idActor)
+            {
+                return Results.Json(
+                    new ApiErrorResponse("Solo quien reportó el impedimento, su responsable de atención o el Scrum Master pueden comentar."),
+                    statusCode: StatusCodes.Status403Forbidden);
+            }
+
+            var comentario = req.Comentario.Trim();
+            var evidencia = string.IsNullOrWhiteSpace(req.Evidencia) ? null : req.Evidencia.Trim();
+
+            await RegistrarSeguimientoAsync(conexion, id, idActor, comentario, null, evidencia);
+
+            await auditoria.RegistrarAsync(conexion, idActor, "Comentar", "Impedimentos", id,
+                $"Impedimento #{id}: nuevo comentario de seguimiento.");
+
+            return Results.Ok(new ApiMessageResponse("Comentario agregado correctamente.", id));
+        })
+        .RequireRoles(RolesComentar);
     }
 
-    private static async Task RegistrarSeguimientoAsync(MySqlConnection conexion, int idImpedimento, int idUsuario, string comentario, string? estadoNuevo)
+    private static async Task RegistrarSeguimientoAsync(MySqlConnection conexion, int idImpedimento, int idUsuario, string comentario, string? estadoNuevo, string? evidencia = null)
     {
         await conexion.ExecuteAsync(@"
-            INSERT INTO SeguimientoImpedimentos (IdImpedimento, IdUsuario, Comentario, EstadoNuevo, Fecha)
-            VALUES (@IdImpedimento, @IdUsuario, @Comentario, @EstadoNuevo, NOW());",
-            new { IdImpedimento = idImpedimento, IdUsuario = idUsuario, Comentario = comentario, EstadoNuevo = estadoNuevo });
+            INSERT INTO SeguimientoImpedimentos (IdImpedimento, IdUsuario, Comentario, Evidencia, EstadoNuevo, Fecha)
+            VALUES (@IdImpedimento, @IdUsuario, @Comentario, @Evidencia, @EstadoNuevo, NOW());",
+            new { IdImpedimento = idImpedimento, IdUsuario = idUsuario, Comentario = comentario, Evidencia = evidencia, EstadoNuevo = estadoNuevo });
     }
 
     private static async Task<ImpedimentoDto?> ObtenerImpedimentoPorIdAsync(MySqlConnection conexion, int id) =>

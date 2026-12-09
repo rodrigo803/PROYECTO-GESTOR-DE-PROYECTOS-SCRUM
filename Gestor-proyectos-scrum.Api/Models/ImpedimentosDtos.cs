@@ -43,8 +43,46 @@ public class SeguimientoImpedimentoDto
     public int IdUsuario { get; set; }
     public string UsuarioNombre { get; set; } = string.Empty;
     public string Comentario { get; set; } = string.Empty;
+
+    /// <summary>Entrega final: evidencia opcional del comentario (texto o enlace).</summary>
+    public string? Evidencia { get; set; }
     public string? EstadoNuevo { get; set; }
     public DateTime Fecha { get; set; }
+}
+
+/// <summary>Entrega final: indicadores del listado de Impedimentos (siempre sobre todo el
+/// proyecto, sin importar los filtros aplicados a la lista).</summary>
+public class ImpedimentosIndicadoresDto
+{
+    public int Abiertos { get; set; }
+    public int EnAtencion { get; set; }
+    public int Resueltos { get; set; }
+    public int Cancelados { get; set; }
+
+    /// <summary>Promedio de días entre reporte y resolución, entre los Resueltos. Null si no hay ninguno.</summary>
+    public double? DiasPromedioResolucion { get; set; }
+}
+
+public class ImpedimentosListadoDto
+{
+    public List<ImpedimentoDto> Impedimentos { get; set; } = new();
+    public ImpedimentosIndicadoresDto Indicadores { get; set; } = new();
+}
+
+public class ReabrirImpedimentoRequest
+{
+    public string Motivo { get; set; } = string.Empty;
+}
+
+public class CancelarImpedimentoRequest
+{
+    public string Motivo { get; set; } = string.Empty;
+}
+
+public class ComentarImpedimentoRequest
+{
+    public string Comentario { get; set; } = string.Empty;
+    public string? Evidencia { get; set; }
 }
 
 public class ImpedimentoDetalleDto
