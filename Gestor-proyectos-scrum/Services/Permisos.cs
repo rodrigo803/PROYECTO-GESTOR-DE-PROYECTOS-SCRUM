@@ -61,6 +61,10 @@ public static class Permisos
     public const string ImpedimentosGestionar = ScrumMaster;
     public const string ImpedimentosReportar = ProductOwner + "," + ScrumMaster + "," + Desarrollador;
 
+    // Entrega final: vista cliente del Desarrollador ("Mis Impedimentos"); comentar no es por rol,
+    // se valida por relación (reportó / responsable / Scrum Master) en la API.
+    public const string ImpedimentosVerPropios = Desarrollador;
+
     // Fase 5a: Reuniones (HU-08). PO y SM crean/editan/cancelan y registran asistencia; el
     // Desarrollador solo ve sus reuniones (vista cliente). Dentro de una reunión de Refinamiento,
     // solo el Product Owner aprueba o rechaza los criterios de aceptación Pendientes.

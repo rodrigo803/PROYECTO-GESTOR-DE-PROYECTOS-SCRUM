@@ -31,6 +31,10 @@
             <i class="bi bi-list-task"></i>
             <span>Mis Tareas</span>
         </a>
+        <a asp-controller="Impedimentos" asp-action="Cliente" class="sidebar-nav-link@(EsActivo("Impedimentos"))">
+            <i class="bi bi-exclamation-octagon"></i>
+            <span>Mis Impedimentos</span>
+        </a>
         <a asp-controller="Reuniones" asp-action="Index" class="sidebar-nav-link@(EsActivo("Reuniones"))">
             <i class="bi bi-calendar-event"></i>
             <span>Reuniones</span>

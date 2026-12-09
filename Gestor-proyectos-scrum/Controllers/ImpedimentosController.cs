@@ -10,20 +10,22 @@ namespace Gestor_proyectos_scrum.Controllers;
 /// puede reportar uno; solo el Scrum Master prioriza, asigna responsable, marca "llevar a
 /// reunión" y resuelve. El Product Owner solo ve la lista y el detalle.
 /// </summary>
-[Authorize(Roles = Permisos.ImpedimentosVer)]
 public class ImpedimentosController : Controller
 {
     private readonly ScrumApiClient _apiClient;
     private readonly ProyectoActivoService _proyectoActivo;
+    private readonly UsuarioActual _usuarioActual;
 
-    public ImpedimentosController(ScrumApiClient apiClient, ProyectoActivoService proyectoActivo)
+    public ImpedimentosController(ScrumApiClient apiClient, ProyectoActivoService proyectoActivo, UsuarioActual usuarioActual)
     {
         _apiClient = apiClient;
         _proyectoActivo = proyectoActivo;
+        _usuarioActual = usuarioActual;
     }
 
     [HttpGet]
-    public async Task<IActionResult> Index(string? estado, string? severidad)
+    [Authorize(Roles = Permisos.ImpedimentosVer)]
+    public async Task<IActionResult> Index(string? estado, string? severidad, int? idResponsable)
     {
         var idProyecto = _proyectoActivo.IdProyecto;
         if (idProyecto is null)
@@ -32,9 +34,10 @@ public class ImpedimentosController : Controller
         }
 
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
-        var impedimentosTask = _apiClient.ObtenerImpedimentosAsync(idProyecto.Value, estado, severidad);
+        var impedimentosTask = _apiClient.ObtenerImpedimentosAsync(idProyecto.Value, estado, severidad, idResponsable);
+        var miembrosTask = _apiClient.ObtenerDetalleProyectoAsync(idProyecto.Value);
 
-        await Task.WhenAll(perfilTask, impedimentosTask);
+        await Task.WhenAll(perfilTask, impedimentosTask, miembrosTask);
 
         var impedimentosRes = await impedimentosTask;
         if (!impedimentosRes.Exito)
@@ -42,11 +45,16 @@ public class ImpedimentosController : Controller
             TempData["Error"] = impedimentosRes.Error;
         }
 
+        var miembrosRes = await miembrosTask;
+
         var vm = new ImpedimentosIndexViewModel
         {
-            Impedimentos = impedimentosRes.Datos ?? new List<ImpedimentoItem>(),
+            Impedimentos = impedimentosRes.Datos?.Impedimentos ?? new List<ImpedimentoItem>(),
+            Indicadores = impedimentosRes.Datos?.Indicadores ?? new ImpedimentosIndicadoresItem(),
+            MiembrosProyecto = miembrosRes.Datos?.Miembros ?? new List<ProyectoMiembroItem>(),
             EstadoFiltro = estado,
             SeveridadFiltro = severidad,
+            ResponsableFiltro = idResponsable,
             PerfilActual = await perfilTask
         };
 
@@ -54,7 +62,68 @@ public class ImpedimentosController : Controller
     }
 
     [HttpGet]
+    [Authorize(Roles = Permisos.ImpedimentosVer)]
     public async Task<IActionResult> Details(int id)
+    {
+        var vm = await ConstruirDetailsViewModelAsync(id, "admin");
+        if (vm is null)
+        {
+            return RedirectToAction(nameof(Index));
+        }
+
+        return View(vm);
+    }
+
+    /// <summary>Entrega final: vista cliente del Desarrollador, lo que reportó y lo que tiene asignado.</summary>
+    [HttpGet]
+    [Authorize(Roles = Permisos.ImpedimentosVerPropios)]
+    public async Task<IActionResult> Cliente()
+    {
+        var idProyecto = _proyectoActivo.IdProyecto;
+        if (idProyecto is null)
+        {
+            return RedirectToAction("InicioCliente", "Home");
+        }
+
+        var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
+        var misImpedimentosTask = _apiClient.ObtenerMisImpedimentosAsync(idProyecto.Value);
+
+        await Task.WhenAll(perfilTask, misImpedimentosTask);
+
+        var res = await misImpedimentosTask;
+        if (!res.Exito)
+        {
+            TempData["Error"] = res.Error;
+        }
+
+        var idActor = _usuarioActual.IdUsuario;
+        var impedimentos = res.Datos ?? new List<ImpedimentoItem>();
+
+        var vm = new ImpedimentosClienteViewModel
+        {
+            Reportados = impedimentos.Where(i => i.IdReportadoPor == idActor).ToList(),
+            Asignados = impedimentos.Where(i => i.IdResponsable == idActor).ToList(),
+            PerfilActual = await perfilTask
+        };
+
+        return View(vm);
+    }
+
+    /// <summary>Entrega final: detalle con comentarios desde la vista cliente del Desarrollador.</summary>
+    [HttpGet]
+    [Authorize(Roles = Permisos.ImpedimentosVerPropios)]
+    public async Task<IActionResult> DetalleCliente(int id)
+    {
+        var vm = await ConstruirDetailsViewModelAsync(id, "cliente");
+        if (vm is null)
+        {
+            return RedirectToAction(nameof(Cliente));
+        }
+
+        return View("DetalleCliente", vm);
+    }
+
+    private async Task<ImpedimentoDetailsViewModel?> ConstruirDetailsViewModelAsync(int id, string origen)
     {
         var perfilTask = _apiClient.ObtenerPerfilActivoAsync();
         var detalleTask = _apiClient.ObtenerImpedimentoDetalleAsync(id);
@@ -65,21 +134,26 @@ public class ImpedimentosController : Controller
         if (!detalleRes.Exito || detalleRes.Datos is null)
         {
             TempData["Error"] = detalleRes.Error ?? "No se encontró el impedimento solicitado.";
-            return RedirectToAction(nameof(Index));
+            return null;
         }
 
         var impedimento = detalleRes.Datos.Impedimento;
         var miembrosRes = await _apiClient.ObtenerDetalleProyectoAsync(impedimento.IdProyecto);
 
-        var vm = new ImpedimentoDetailsViewModel
+        var idActor = _usuarioActual.IdUsuario;
+        var puedeComentar = _usuarioActual.Rol == Permisos.ScrumMaster
+            || impedimento.IdReportadoPor == idActor
+            || impedimento.IdResponsable == idActor;
+
+        return new ImpedimentoDetailsViewModel
         {
             Impedimento = impedimento,
             Seguimiento = detalleRes.Datos.Seguimiento,
             MiembrosProyecto = miembrosRes.Datos?.Miembros ?? new List<ProyectoMiembroItem>(),
-            PerfilActual = await perfilTask
+            PerfilActual = await perfilTask,
+            PuedeComentar = puedeComentar,
+            Origen = origen
         };
-
-        return View(vm);
     }
 
     [HttpGet]
@@ -214,6 +288,65 @@ public class ImpedimentosController : Controller
             : resultado.Error ?? "No fue posible resolver el impedimento.";
 
         return RedirectToAction(nameof(Details), new { id = modelo.IdImpedimento });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ImpedimentosGestionar)]
+    public async Task<IActionResult> Reabrir(ReabrirImpedimentoViewModel modelo)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Debe indicar el motivo para reabrir el impedimento.";
+            return RedirectToAction(nameof(Details), new { id = modelo.IdImpedimento });
+        }
+
+        var resultado = await _apiClient.ReabrirImpedimentoAsync(modelo.IdImpedimento, modelo.Motivo);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Impedimento reabierto correctamente."
+            : resultado.Error ?? "No fue posible reabrir el impedimento.";
+
+        return RedirectToAction(nameof(Details), new { id = modelo.IdImpedimento });
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ImpedimentosGestionar)]
+    public async Task<IActionResult> Cancelar(CancelarImpedimentoViewModel modelo)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "Debe indicar el motivo para cancelar el impedimento.";
+            return RedirectToAction(nameof(Details), new { id = modelo.IdImpedimento });
+        }
+
+        var resultado = await _apiClient.CancelarImpedimentoAsync(modelo.IdImpedimento, modelo.Motivo);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Impedimento cancelado correctamente."
+            : resultado.Error ?? "No fue posible cancelar el impedimento.";
+
+        return RedirectToAction(nameof(Details), new { id = modelo.IdImpedimento });
+    }
+
+    /// <summary>Entrega final: comentar no es por rol; la API valida que sea quien reportó, el
+    /// responsable de atención o el Scrum Master, y devuelve 403 si no corresponde.</summary>
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    [Authorize(Roles = Permisos.ImpedimentosReportar)]
+    public async Task<IActionResult> Comentar(ComentarImpedimentoViewModel modelo)
+    {
+        if (!ModelState.IsValid)
+        {
+            TempData["Error"] = "El comentario es obligatorio.";
+            return RedirectToAction(modelo.Origen == "cliente" ? nameof(DetalleCliente) : nameof(Details), new { id = modelo.IdImpedimento });
+        }
+
+        var resultado = await _apiClient.ComentarImpedimentoAsync(modelo.IdImpedimento, modelo.Comentario, modelo.Evidencia);
+        TempData[resultado.Exito ? "Mensaje" : "Error"] = resultado.Exito
+            ? resultado.Datos?.Mensaje ?? "Comentario agregado correctamente."
+            : resultado.Error ?? "No fue posible agregar el comentario.";
+
+        return RedirectToAction(modelo.Origen == "cliente" ? nameof(DetalleCliente) : nameof(Details), new { id = modelo.IdImpedimento });
     }
 
     private async Task<CrearImpedimentoViewModel?> ConstruirCrearViewModelAsync(int idProyecto)

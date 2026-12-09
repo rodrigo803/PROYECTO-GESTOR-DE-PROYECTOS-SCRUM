@@ -13,6 +13,10 @@ public class SeleccionProyectoActivoViewModel
     /// <summary>Fase 8: alertas del proyecto activo (del proyecto para PO/SM; solo propias para Desarrollador).</summary>
     public AlertasViewModel? Alertas { get; set; }
 
+    /// <summary>Entrega final (HU-09 punto 3): impedimentos del proyecto activo donde el usuario
+    /// actual es el responsable de atención, sea cual sea su rol.</summary>
+    public List<ImpedimentoItem> ImpedimentosAsignados { get; set; } = new();
+
     public ProyectoClienteItem? ProyectoActivo =>
         IdProyectoActivo.HasValue ? Proyectos.FirstOrDefault(p => p.IdProyecto == IdProyectoActivo.Value) : null;
 }

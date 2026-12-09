@@ -4,6 +4,7 @@
     var i = Model.Impedimento;
     var puedeGestionar = Model.PerfilActual.PuedeGestionarImpedimentos;
     var resuelto = i.Estado == "Resuelto";
+    var esTerminal = i.Estado is "Resuelto" or "Cancelado";
 }
 
 @functions {
@@ -19,6 +20,7 @@
     {
         "Resuelto" => "bg-success-subtle text-success",
         "En atención" => "bg-info-subtle text-info",
+        "Cancelado" => "bg-dark-subtle text-dark",
         _ => "bg-secondary-subtle text-secondary"
     };
 }
@@ -87,12 +89,45 @@
                             <div>
                                 <div class="small"><strong>@s.UsuarioNombre</strong>@(s.EstadoNuevo is not null ? $" — {s.EstadoNuevo}" : "")</div>
                                 <div class="small text-muted">@s.Comentario</div>
+                                @if (!string.IsNullOrWhiteSpace(s.Evidencia))
+                                {
+                                    <div class="small">
+                                        <i class="bi bi-paperclip me-1"></i>
+                                        @if (s.Evidencia.StartsWith("http://") || s.Evidencia.StartsWith("https://"))
+                                        {
+                                            <a href="@s.Evidencia" target="_blank" rel="noopener noreferrer">@s.Evidencia</a>
+                                        }
+                                        else
+                                        {
+                                            <span class="text-muted">@s.Evidencia</span>
+                                        }
+                                    </div>
+                                }
                             </div>
                         </li>
                     }
                 </ul>
             }
         </div>
+
+        @if (Model.PuedeComentar)
+        {
+            <div class="card-custom p-3 mt-4">
+                <h2 class="h6 fw-bold mb-3">Agregar comentario</h2>
+                <form asp-action="Comentar" method="post">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                    <input type="hidden" name="Origen" value="@Model.Origen" />
+                    <div class="mb-2">
+                        <textarea name="Comentario" class="form-control form-control-sm" rows="2" maxlength="500" placeholder="Comentario de seguimiento..." required></textarea>
+                    </div>
+                    <div class="mb-2">
+                        <input type="text" name="Evidencia" class="form-control form-control-sm" maxlength="300" placeholder="Evidencia (opcional): texto o enlace" />
+                    </div>
+                    <button type="submit" class="btn btn-sm btn-outline-primary">Comentar</button>
+                </form>
+            </div>
+        }
     </div>
 
     @if (puedeGestionar)
@@ -103,13 +138,13 @@
                 <form asp-action="CambiarSeveridad" method="post" class="d-flex gap-2">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
-                    <select name="Severidad" class="form-select form-select-sm" @(resuelto ? "disabled" : "")>
+                    <select name="Severidad" class="form-select form-select-sm" @(esTerminal ? "disabled" : "")>
                         @foreach (var sv in new[] { "Crítica", "Alta", "Media", "Baja" })
                         {
                             <option value="@sv" selected="@(i.Severidad == sv)">@sv</option>
                         }
                     </select>
-                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@resuelto">Guardar</button>
+                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@esTerminal">Guardar</button>
                 </form>
             </div>
 
@@ -118,14 +153,14 @@
                 <form asp-action="AsignarResponsable" method="post" class="d-flex gap-2">
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
-                    <select name="IdResponsable" class="form-select form-select-sm" @(resuelto ? "disabled" : "")>
+                    <select name="IdResponsable" class="form-select form-select-sm" @(esTerminal ? "disabled" : "")>
                         <option value="0">Seleccione...</option>
                         @foreach (var m in Model.MiembrosProyecto)
                         {
                             <option value="@m.IdUsuario" selected="@(i.IdResponsable == m.IdUsuario)">@m.NombreCompleto (@m.RolProyecto)</option>
                         }
                     </select>
-                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@resuelto">Asignar</button>
+                    <button type="submit" class="btn btn-sm btn-outline-primary" disabled="@esTerminal">Asignar</button>
                 </form>
             </div>
 
@@ -135,13 +170,13 @@
                     @Html.AntiForgeryToken()
                     <input type="hidden" name="id" value="@i.IdImpedimento" />
                     <input type="hidden" name="llevarAReunion" value="@(!i.LlevarAReunion)" />
-                    <button type="submit" class="btn btn-sm @(i.LlevarAReunion ? "btn-outline-secondary" : "btn-outline-primary") w-100" disabled="@resuelto">
+                    <button type="submit" class="btn btn-sm @(i.LlevarAReunion ? "btn-outline-secondary" : "btn-outline-primary") w-100" disabled="@esTerminal">
                         @(i.LlevarAReunion ? "Quitar de la próxima reunión" : "Llevar a la próxima reunión")
                     </button>
                 </form>
             </div>
 
-            @if (!resuelto)
+            @if (!esTerminal)
             {
                 <div class="card-custom p-3">
                     <h2 class="h6 fw-bold mb-3">Resolver</h2>
@@ -167,6 +202,35 @@
                         <button type="submit" class="btn btn-success w-100" disabled="@(i.IdResponsable is null)">
                             <i class="bi bi-check-circle me-1"></i>Marcar como resuelto
                         </button>
+                    </form>
+                </div>
+
+                <div class="card-custom p-3 mt-4">
+                    <h2 class="h6 fw-bold mb-3 text-danger">Cancelar</h2>
+                    <form asp-action="Cancelar" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                        <div class="mb-2">
+                            <label class="form-label small">Motivo</label>
+                            <textarea name="Motivo" class="form-control form-control-sm" rows="2" maxlength="500" required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-danger w-100">Cancelar impedimento</button>
+                    </form>
+                </div>
+            }
+
+            @if (esTerminal)
+            {
+                <div class="card-custom p-3">
+                    <h2 class="h6 fw-bold mb-3">Reabrir</h2>
+                    <form asp-action="Reabrir" method="post">
+                        @Html.AntiForgeryToken()
+                        <input type="hidden" name="IdImpedimento" value="@i.IdImpedimento" />
+                        <div class="mb-2">
+                            <label class="form-label small">Motivo</label>
+                            <textarea name="Motivo" class="form-control form-control-sm" rows="2" maxlength="500" required></textarea>
+                        </div>
+                        <button type="submit" class="btn btn-outline-primary w-100">Reabrir impedimento</button>
                     </form>
                 </div>
             }

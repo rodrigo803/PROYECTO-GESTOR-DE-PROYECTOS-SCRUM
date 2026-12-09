@@ -45,6 +45,9 @@ public class SeguimientoImpedimentoItem
     public int IdUsuario { get; set; }
     public string UsuarioNombre { get; set; } = string.Empty;
     public string Comentario { get; set; } = string.Empty;
+
+    /// <summary>Entrega final: evidencia opcional del comentario (texto o enlace).</summary>
+    public string? Evidencia { get; set; }
     public string? EstadoNuevo { get; set; }
     public DateTime Fecha { get; set; }
 }
@@ -55,11 +58,30 @@ public class ImpedimentoDetalleApiDto
     public List<SeguimientoImpedimentoItem> Seguimiento { get; set; } = new();
 }
 
+/// <summary>Entrega final: indicadores que se muestran arriba del listado de Impedimentos.</summary>
+public class ImpedimentosIndicadoresItem
+{
+    public int Abiertos { get; set; }
+    public int EnAtencion { get; set; }
+    public int Resueltos { get; set; }
+    public int Cancelados { get; set; }
+    public double? DiasPromedioResolucion { get; set; }
+}
+
+public class ImpedimentosListadoViewModel
+{
+    public List<ImpedimentoItem> Impedimentos { get; set; } = new();
+    public ImpedimentosIndicadoresItem Indicadores { get; set; } = new();
+}
+
 public class ImpedimentosIndexViewModel
 {
     public List<ImpedimentoItem> Impedimentos { get; set; } = new();
+    public ImpedimentosIndicadoresItem Indicadores { get; set; } = new();
+    public List<ProyectoMiembroItem> MiembrosProyecto { get; set; } = new();
     public string? EstadoFiltro { get; set; }
     public string? SeveridadFiltro { get; set; }
+    public int? ResponsableFiltro { get; set; }
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
 }
 
@@ -68,6 +90,20 @@ public class ImpedimentoDetailsViewModel
     public ImpedimentoItem Impedimento { get; set; } = new();
     public List<SeguimientoImpedimentoItem> Seguimiento { get; set; } = new();
     public List<ProyectoMiembroItem> MiembrosProyecto { get; set; } = new();
+    public PerfilActivoViewModel PerfilActual { get; set; } = new();
+
+    /// <summary>Entrega final: solo quien reportó, su responsable de atención o el Scrum Master.</summary>
+    public bool PuedeComentar { get; set; }
+
+    /// <summary>"admin" (pantalla de gestión) o "cliente" (vista cliente); define a dónde redirige el comentario.</summary>
+    public string Origen { get; set; } = "admin";
+}
+
+/// <summary>Entrega final: vista cliente del Desarrollador en "Mis Impedimentos".</summary>
+public class ImpedimentosClienteViewModel
+{
+    public List<ImpedimentoItem> Reportados { get; set; } = new();
+    public List<ImpedimentoItem> Asignados { get; set; } = new();
     public PerfilActivoViewModel PerfilActual { get; set; } = new();
 }
 
@@ -135,4 +171,38 @@ public class ResolverImpedimentoViewModel
 
     [StringLength(500, ErrorMessage = "El comentario no debe superar los 500 caracteres.")]
     public string? Comentario { get; set; }
+}
+
+public class ReabrirImpedimentoViewModel
+{
+    public int IdImpedimento { get; set; }
+
+    [Required(ErrorMessage = "Debe indicar el motivo para reabrir el impedimento.")]
+    [StringLength(500, ErrorMessage = "El motivo no debe superar los 500 caracteres.")]
+    public string Motivo { get; set; } = string.Empty;
+}
+
+public class CancelarImpedimentoViewModel
+{
+    public int IdImpedimento { get; set; }
+
+    [Required(ErrorMessage = "Debe indicar el motivo para cancelar el impedimento.")]
+    [StringLength(500, ErrorMessage = "El motivo no debe superar los 500 caracteres.")]
+    public string Motivo { get; set; } = string.Empty;
+}
+
+public class ComentarImpedimentoViewModel
+{
+    public int IdImpedimento { get; set; }
+
+    [Required(ErrorMessage = "El comentario es obligatorio.")]
+    [StringLength(500, ErrorMessage = "El comentario no debe superar los 500 caracteres.")]
+    public string Comentario { get; set; } = string.Empty;
+
+    [StringLength(300, ErrorMessage = "La evidencia no debe superar los 300 caracteres.")]
+    [Display(Name = "Evidencia (texto o enlace, opcional)")]
+    public string? Evidencia { get; set; }
+
+    /// <summary>"admin" o "cliente"; a dónde redirigir después de comentar.</summary>
+    public string Origen { get; set; } = "admin";
 }

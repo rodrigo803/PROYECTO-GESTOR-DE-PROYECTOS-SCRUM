@@ -38,6 +38,7 @@ namespace Gestor_proyectos_scrum.Controllers
             {
                 modelo.Proyeccion = (await _apiClient.ObtenerProyeccionProyectoAsync(modelo.IdProyectoActivo.Value)).Datos;
                 modelo.Alertas = (await _apiClient.ObtenerAlertasAsync(modelo.IdProyectoActivo.Value)).Datos;
+                modelo.ImpedimentosAsignados = (await _apiClient.ObtenerImpedimentosAsignadosAsync(modelo.IdProyectoActivo.Value)).Datos ?? new List<ImpedimentoItem>();
             }
 
             return View(modelo);
@@ -52,6 +53,7 @@ namespace Gestor_proyectos_scrum.Controllers
             if (modelo.IdProyectoActivo.HasValue)
             {
                 modelo.Alertas = (await _apiClient.ObtenerAlertasAsync(modelo.IdProyectoActivo.Value)).Datos;
+                modelo.ImpedimentosAsignados = (await _apiClient.ObtenerImpedimentosAsignadosAsync(modelo.IdProyectoActivo.Value)).Datos ?? new List<ImpedimentoItem>();
             }
 
             return View(modelo);

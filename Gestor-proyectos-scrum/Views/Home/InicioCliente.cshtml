@@ -29,4 +29,6 @@
     })
 }
 
+@await Html.PartialAsync("_ImpedimentosAsignados", Model.ImpedimentosAsignados, new ViewDataDictionary(ViewData) { ["EsVistaCliente"] = true })
+
 <p class="text-muted small">Esta vista se irá completando a medida que cada módulo quede disponible.</p>

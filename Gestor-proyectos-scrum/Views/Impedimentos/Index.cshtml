@@ -17,6 +17,7 @@
     {
         "Resuelto" => "bg-success-subtle text-success",
         "En atención" => "bg-info-subtle text-info",
+        "Cancelado" => "bg-dark-subtle text-dark",
         _ => "bg-secondary-subtle text-secondary"
     };
 }
@@ -43,13 +44,41 @@
     </a>
 </div>
 
+<!-- Indicadores -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-3">
+        <div class="card-custom p-3 text-center">
+            <div class="fs-4 fw-bold text-secondary">@Model.Indicadores.Abiertos</div>
+            <div class="small text-muted">Abiertos</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card-custom p-3 text-center">
+            <div class="fs-4 fw-bold text-info">@Model.Indicadores.EnAtencion</div>
+            <div class="small text-muted">En atención</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card-custom p-3 text-center">
+            <div class="fs-4 fw-bold text-success">@Model.Indicadores.Resueltos</div>
+            <div class="small text-muted">Resueltos</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-3">
+        <div class="card-custom p-3 text-center">
+            <div class="fs-4 fw-bold text-dark">@(Model.Indicadores.DiasPromedioResolucion?.ToString("0.#") ?? "—")</div>
+            <div class="small text-muted">Días prom. de resolución</div>
+        </div>
+    </div>
+</div>
+
 <!-- Filtros -->
 <form method="get" class="card-custom p-3 mb-4 d-flex flex-row flex-wrap gap-2 align-items-end">
     <div>
         <label class="form-label small mb-1">Estado</label>
         <select name="estado" class="form-select form-select-sm" style="min-width:160px" onchange="this.form.submit()">
             <option value="">Todos</option>
-            @foreach (var e in new[] { "Abierto", "En atención", "Resuelto" })
+            @foreach (var e in new[] { "Abierto", "En atención", "Resuelto", "Cancelado" })
             {
                 <option value="@e" selected="@(Model.EstadoFiltro == e)">@e</option>
             }
@@ -65,7 +94,17 @@
             }
         </select>
     </div>
-    @if (!string.IsNullOrWhiteSpace(Model.EstadoFiltro) || !string.IsNullOrWhiteSpace(Model.SeveridadFiltro))
+    <div>
+        <label class="form-label small mb-1">Responsable</label>
+        <select name="idResponsable" class="form-select form-select-sm" style="min-width:180px" onchange="this.form.submit()">
+            <option value="">Todos</option>
+            @foreach (var m in Model.MiembrosProyecto)
+            {
+                <option value="@m.IdUsuario" selected="@(Model.ResponsableFiltro == m.IdUsuario)">@m.NombreCompleto</option>
+            }
+        </select>
+    </div>
+    @if (!string.IsNullOrWhiteSpace(Model.EstadoFiltro) || !string.IsNullOrWhiteSpace(Model.SeveridadFiltro) || Model.ResponsableFiltro.HasValue)
     {
         <a asp-action="Index" class="btn btn-sm btn-outline-secondary">Quitar filtros</a>
     }
