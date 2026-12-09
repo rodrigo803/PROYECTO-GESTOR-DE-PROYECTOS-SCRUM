@@ -323,10 +323,10 @@ values
 
 -- HU-04 (NUEVA): Planning Poker para HU-11 (proyecto 1, cerrada con consenso en 5) y HU-04 (proyecto 3, abierta)
 insert into SesionesPlanningPoker
-(IdHistoria,IdModerador,Estado,EstimacionFinal,FechaInicio,FechaCierre)
+(IdHistoria,IdModerador,Estado,EstimacionFinal,Nota,FechaInicio,FechaCierre)
 values
-(11,3,'Cerrada',5,'2026-11-19 10:00:00','2026-11-19 10:30:00'),
-(20,3,'Abierta',null,'2026-11-24 09:00:00',null);
+(11,3,'Cerrada',5,'Segunda ronda convergió en 5 puntos; se acepta por consenso del equipo.','2026-11-19 10:00:00','2026-11-19 10:30:00'),
+(20,3,'Abierta',null,null,'2026-11-24 09:00:00',null);
 
 insert into VotosPlanningPoker
 (IdSesionPoker,IdUsuario,Ronda,Valor,Fecha)

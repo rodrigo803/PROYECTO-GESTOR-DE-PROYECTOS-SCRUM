@@ -304,6 +304,22 @@ alter table SeguimientoImpedimentos
   add constraint ck_SeguimientoImpedimentos_EstadoNuevo check (EstadoNuevo in ('Abierto', 'En atención', 'Resuelto', 'Cancelado'));
 
 -- =========================================================
+-- 15) Planning Poker: nota obligatoria al cerrar la sesión (Entrega final)
+-- =========================================================
+
+alter table SesionesPlanningPoker
+  add column Nota varchar(500) null after EstimacionFinal;
+
+-- Sesiones Cerradas de antes de la Entrega final no tenían Nota; se completa con un texto
+-- genérico para poder crear el check (editar el texto real a mano es opcional).
+update SesionesPlanningPoker
+  set Nota = 'Estimación acordada antes de registrar nota de cierre.'
+  where Estado = 'Cerrada' and Nota is null;
+
+alter table SesionesPlanningPoker
+  add constraint ck_SesionesPlanningPoker_CerradaDocumentada check (Estado <> 'Cerrada' or (EstimacionFinal is not null and Nota is not null));
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.

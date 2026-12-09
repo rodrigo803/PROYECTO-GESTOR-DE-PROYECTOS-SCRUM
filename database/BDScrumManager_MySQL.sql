@@ -303,8 +303,11 @@ Estado varchar(15) not null check (Estado in ('Abierta', 'Cerrada', 'Cancelada')
 RondaActual int not null default 1 check (RondaActual > 0),
 Revelada boolean not null default false,
 EstimacionFinal int null check (EstimacionFinal >= 0),
+-- Entrega final: justificación obligatoria del acuerdo al cerrar la sesión.
+Nota varchar(500) null,
 FechaInicio datetime not null default current_timestamp,
 FechaCierre datetime null,
+constraint ck_SesionesPlanningPoker_CerradaDocumentada check (Estado <> 'Cerrada' or (EstimacionFinal is not null and Nota is not null)),
 constraint fk_SesionesPlanningPoker_IdHistoria foreign key (IdHistoria) references HistoriasUsuario (IdHistoria),
 constraint fk_SesionesPlanningPoker_IdModerador foreign key (IdModerador) references Usuarios (IdUsuario),
 constraint fk_SesionesPlanningPoker_IdReunion foreign key (IdReunion) references Reuniones (IdReunion)
