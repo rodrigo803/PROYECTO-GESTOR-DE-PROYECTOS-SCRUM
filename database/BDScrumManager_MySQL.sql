@@ -60,13 +60,13 @@ constraint fk_Usuarios_IdUltimoProyecto foreign key (IdUltimoProyecto) reference
 ) engine = InnoDB default charset = utf8mb4;
 
 -- HU-03: Integrantes de cada proyecto y su rol SCRUM dentro de él.
--- v3: CapacidadPuntosSprint es la capacidad habitual del desarrollador por Sprint (solo aplica a Developer).
+-- v3: CapacidadPuntosSprint es la capacidad habitual del desarrollador por Sprint (solo aplica a Desarrollador).
 create table ProyectoMiembros
 (
 IdProyectoMiembro int auto_increment primary key,
 IdProyecto int not null,
 IdUsuario int not null,
-RolProyecto varchar(20) not null check (RolProyecto in ('Product Owner', 'Scrum Master', 'Developer', 'Stakeholder')),
+RolProyecto varchar(20) not null check (RolProyecto in ('Product Owner', 'Scrum Master', 'Desarrollador', 'Stakeholder')),
 FechaIngreso date not null default (curdate()),
 CapacidadPuntosSprint int not null default 0 check (CapacidadPuntosSprint >= 0),
 unique (IdProyecto, IdUsuario),

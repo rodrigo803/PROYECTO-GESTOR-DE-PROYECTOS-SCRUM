@@ -353,6 +353,33 @@ constraint fk_AcuerdosReunion_IdResponsable foreign key (IdResponsable) referenc
 ) engine = InnoDB default charset = utf8mb4;
 
 -- =========================================================
+-- 17) ProyectoMiembros.RolProyecto: 'Developer' -> 'Desarrollador' (Entrega final)
+-- =========================================================
+
+-- El check de RolProyecto no tenía nombre en el script original, así que su nombre real
+-- varía según el servidor (y en algunas bases no llegó a crearse); se busca por el texto
+-- del check en vez de pedirlo a mano, y no falla si no existe.
+SET @chk := (
+  SELECT cc.CONSTRAINT_NAME
+  FROM information_schema.CHECK_CONSTRAINTS cc
+  JOIN information_schema.TABLE_CONSTRAINTS tc
+    ON tc.CONSTRAINT_SCHEMA = cc.CONSTRAINT_SCHEMA AND tc.CONSTRAINT_NAME = cc.CONSTRAINT_NAME
+  WHERE tc.TABLE_NAME = 'ProyectoMiembros' AND tc.CONSTRAINT_SCHEMA = DATABASE()
+    AND cc.CHECK_CLAUSE LIKE '%RolProyecto%'
+  LIMIT 1
+);
+SET @sql := IF(@chk IS NULL, 'DO 0', CONCAT('ALTER TABLE ProyectoMiembros DROP CHECK ', @chk));
+PREPARE stmt FROM @sql; EXECUTE stmt; DEALLOCATE PREPARE stmt;
+
+SET SQL_SAFE_UPDATES = 0;
+UPDATE ProyectoMiembros SET RolProyecto = 'Desarrollador' WHERE RolProyecto = 'Developer';
+SET SQL_SAFE_UPDATES = 1;
+
+ALTER TABLE ProyectoMiembros
+  ADD CONSTRAINT ck_ProyectoMiembros_Rol
+  CHECK (RolProyecto IN ('Product Owner', 'Scrum Master', 'Desarrollador', 'Stakeholder'));
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.
