@@ -245,6 +245,39 @@ constraint fk_ReunionParticipantes_IdReunion foreign key (IdReunion) references 
 constraint fk_ReunionParticipantes_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario)
 ) engine = InnoDB default charset = utf8mb4;
 
+-- Entrega final: evidencia resumida del Daily Scrum. Cada Desarrollador registra como máximo
+-- una fila por reunión Diaria (se actualiza si vuelve a registrar); IdImpedimento es opcional,
+-- cuando el bloqueo generó un impedimento nuevo.
+create table EvidenciaDiaria
+(
+IdEvidencia int auto_increment primary key,
+IdReunion int not null,
+IdUsuario int not null,
+QueHizoAyer varchar(300) not null,
+QueHaraHoy varchar(300) not null,
+Bloqueo varchar(300) null,
+IdImpedimento int null,
+Fecha datetime not null default current_timestamp,
+constraint uq_EvidenciaDiaria_Reunion_Usuario unique (IdReunion, IdUsuario),
+constraint fk_EvidenciaDiaria_IdReunion foreign key (IdReunion) references Reuniones (IdReunion),
+constraint fk_EvidenciaDiaria_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario),
+constraint fk_EvidenciaDiaria_IdImpedimento foreign key (IdImpedimento) references Impedimentos (IdImpedimento)
+) engine = InnoDB default charset = utf8mb4;
+
+-- Entrega final: acuerdos de cada reunión (responsable, fecha límite, si se cumplió).
+create table AcuerdosReunion
+(
+IdAcuerdo int auto_increment primary key,
+IdReunion int not null,
+Descripcion varchar(300) not null,
+IdResponsable int not null,
+FechaLimite date not null,
+Cumplido boolean not null default false,
+FechaCumplimiento datetime null,
+constraint fk_AcuerdosReunion_IdReunion foreign key (IdReunion) references Reuniones (IdReunion),
+constraint fk_AcuerdosReunion_IdResponsable foreign key (IdResponsable) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
 -- HU-04, HU-07 (NUEVA): Aprobación formal de historias, criterios y tareas: quién aprueba, cuándo, en qué reunión y por qué.
 create table Aprobaciones
 (

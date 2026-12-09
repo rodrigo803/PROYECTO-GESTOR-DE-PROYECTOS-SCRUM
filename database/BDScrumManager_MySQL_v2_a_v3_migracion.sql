@@ -320,6 +320,39 @@ alter table SesionesPlanningPoker
   add constraint ck_SesionesPlanningPoker_CerradaDocumentada check (Estado <> 'Cerrada' or (EstimacionFinal is not null and Nota is not null));
 
 -- =========================================================
+-- 16) Reuniones: evidencia del Daily Scrum y acuerdos de cada reunión (Entrega final)
+-- =========================================================
+
+create table EvidenciaDiaria
+(
+IdEvidencia int auto_increment primary key,
+IdReunion int not null,
+IdUsuario int not null,
+QueHizoAyer varchar(300) not null,
+QueHaraHoy varchar(300) not null,
+Bloqueo varchar(300) null,
+IdImpedimento int null,
+Fecha datetime not null default current_timestamp,
+constraint uq_EvidenciaDiaria_Reunion_Usuario unique (IdReunion, IdUsuario),
+constraint fk_EvidenciaDiaria_IdReunion foreign key (IdReunion) references Reuniones (IdReunion),
+constraint fk_EvidenciaDiaria_IdUsuario foreign key (IdUsuario) references Usuarios (IdUsuario),
+constraint fk_EvidenciaDiaria_IdImpedimento foreign key (IdImpedimento) references Impedimentos (IdImpedimento)
+) engine = InnoDB default charset = utf8mb4;
+
+create table AcuerdosReunion
+(
+IdAcuerdo int auto_increment primary key,
+IdReunion int not null,
+Descripcion varchar(300) not null,
+IdResponsable int not null,
+FechaLimite date not null,
+Cumplido boolean not null default false,
+FechaCumplimiento datetime null,
+constraint fk_AcuerdosReunion_IdReunion foreign key (IdReunion) references Reuniones (IdReunion),
+constraint fk_AcuerdosReunion_IdResponsable foreign key (IdResponsable) references Usuarios (IdUsuario)
+) engine = InnoDB default charset = utf8mb4;
+
+-- =========================================================
 -- Fin de la migración v2 -> v3.
 -- Verificar: describe cada tabla nueva/alterada y correr la aplicación
 -- apuntando a esta base para confirmar que arranca sin errores.
