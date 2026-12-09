@@ -22,16 +22,24 @@
         <div><h2 class="h6 fw-bold mb-0">Mantenimiento de historias</h2><p class="text-muted small mb-0">Estimación de historia y esfuerzo pendiente de sus tareas</p></div>
         <input id="filtrarHistorias" type="search" class="form-control form-control-sm" placeholder="Buscar historia de usuario" style="max-width:260px" />
     </div>
-    <div class="table-responsive"><table class="table table-custom align-middle mb-0">
-        <thead><tr><th>Código</th><th>Historia de usuario</th><th>Prioridad</th><th>Estimación</th><th>Estado</th><th>Tareas</th><th>Acción</th></tr></thead>
+    <div class="table-responsive d-none d-md-block"><table class="table table-custom align-middle mb-0">
+        <thead><tr>
+            <th>Código</th>
+            <th>Historia de usuario</th>
+            <th class="d-none d-lg-table-cell">Prioridad</th>
+            <th class="d-none d-lg-table-cell">Estimación</th>
+            <th>Estado</th>
+            <th class="d-none d-lg-table-cell">Tareas</th>
+            <th>Acción</th>
+        </tr></thead>
         <tbody id="tablaHistorias">
         @foreach (var h in Model.Historias)
         {
             <tr>
                 <td><strong>@h.Codigo</strong></td>
                 <td style="min-width:280px">Como @h.Como, quiero @h.Quiero, para @h.Para.</td>
-                <td><span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span></td>
-                <td>
+                <td class="d-none d-lg-table-cell"><span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span></td>
+                <td class="d-none d-lg-table-cell">
                     <span>@(h.Estimacion?.ToString() ?? "—") pts</span>
                     @if (h.TotalTareas > 0)
                     {
@@ -40,7 +48,7 @@
                     }
                 </td>
                 <td><span class="badge bg-info-subtle text-info">@h.Estado</span></td>
-                <td>
+                <td class="d-none d-lg-table-cell">
                     <span class="fw-semibold">@h.TareasFinalizadas/@h.TotalTareas</span>
                     @if (h.TotalTareas > 0)
                     {
@@ -70,6 +78,45 @@
         }
         </tbody>
     </table></div>
+
+    <!-- Tarjetas (móvil) -->
+    <div class="d-md-none p-3 d-flex flex-column gap-3" id="tarjetasHistorias">
+        @if (Model.Historias.Count == 0)
+        {
+            <p class="text-center text-muted py-3 mb-0">No hay historias para este proyecto.</p>
+        }
+        @foreach (var h in Model.Historias)
+        {
+            <div class="card-custom p-3">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <strong>@h.Codigo</strong>
+                    <span class="badge bg-info-subtle text-info">@h.Estado</span>
+                </div>
+                <p class="small mb-2">Como @h.Como, quiero @h.Quiero, para @h.Para.</p>
+                <div class="d-flex flex-wrap align-items-center gap-2 small mb-2">
+                    <span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span>
+                    <span class="text-muted">@(h.Estimacion?.ToString() ?? "—") pts</span>
+                    @if (h.TotalTareas > 0)
+                    {
+                        <span class="text-primary fw-semibold">@h.TareasFinalizadas/@h.TotalTareas tareas &middot; @h.PuntosRestantes pts pendientes</span>
+                    }
+                </div>
+                <div class="d-flex align-items-center gap-3">
+                    <a asp-controller="PlanningPoker" asp-action="Index" asp-route-idHistoria="@h.IdHistoria" class="btn btn-link btn-sm p-0" title="Ver sesiones de Planning Poker"><i class="bi bi-suit-spade"></i></a>
+                    <button type="button" class="btn btn-link btn-sm p-0 ver-historia" data-id="@h.IdHistoria">Ver</button>
+                    @if (puedeEditar)
+                    {
+                        <button type="button" class="btn btn-link btn-sm p-0 editar-historia" data-id="@h.IdHistoria">Editar</button>
+                        <form method="post" onsubmit="return confirm('¿Eliminar la historia?')" asp-controller="Backlog" asp-action="Eliminar">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="id" value="@h.IdHistoria" />
+                            <button class="btn btn-link btn-sm text-danger p-0" type="submit">Eliminar</button>
+                        </form>
+                    }
+                </div>
+            </div>
+        }
+    </div>
 </div>
 @if (puedeEditar)
 {

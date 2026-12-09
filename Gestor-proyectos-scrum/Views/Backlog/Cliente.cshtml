@@ -25,16 +25,16 @@
         <h2 class="h6 fw-bold mb-0">Historias del proyecto</h2>
         <p class="text-muted small mb-0">Prioridad, estimación y criterios de aceptación</p>
     </div>
-    <div class="table-responsive">
+    <div class="table-responsive d-none d-md-block">
         <table class="table table-custom align-middle mb-0">
             <thead>
                 <tr>
                     <th>Código</th>
                     <th>Historia de usuario</th>
-                    <th>Prioridad</th>
-                    <th>Estimación</th>
+                    <th class="d-none d-lg-table-cell">Prioridad</th>
+                    <th class="d-none d-lg-table-cell">Estimación</th>
                     <th>Estado</th>
-                    <th>Criterios</th>
+                    <th class="d-none d-lg-table-cell">Criterios</th>
                 </tr>
             </thead>
             <tbody>
@@ -43,10 +43,10 @@
                     <tr>
                         <td><strong>@h.Codigo</strong></td>
                         <td style="min-width:280px">Como @h.Como, quiero @h.Quiero, para @h.Para.</td>
-                        <td><span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span></td>
-                        <td>@(h.Estimacion?.ToString() ?? "—") pts</td>
+                        <td class="d-none d-lg-table-cell"><span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span></td>
+                        <td class="d-none d-lg-table-cell">@(h.Estimacion?.ToString() ?? "—") pts</td>
                         <td><span class="badge bg-info-subtle text-info">@h.Estado</span></td>
-                        <td>@h.TotalCriterios</td>
+                        <td class="d-none d-lg-table-cell">@h.TotalCriterios</td>
                     </tr>
                 }
                 @if (Model.Historias.Count == 0)
@@ -55,5 +55,28 @@
                 }
             </tbody>
         </table>
+    </div>
+
+    <!-- Tarjetas (móvil) -->
+    <div class="d-md-none p-3 d-flex flex-column gap-3">
+        @if (Model.Historias.Count == 0)
+        {
+            <p class="text-center text-muted py-3 mb-0">No hay historias para este proyecto.</p>
+        }
+        @foreach (var h in Model.Historias)
+        {
+            <div class="card-custom p-3">
+                <div class="d-flex justify-content-between align-items-start gap-2 mb-2">
+                    <strong>@h.Codigo</strong>
+                    <span class="badge bg-info-subtle text-info">@h.Estado</span>
+                </div>
+                <p class="small mb-2">Como @h.Como, quiero @h.Quiero, para @h.Para.</p>
+                <div class="d-flex flex-wrap align-items-center gap-2 small">
+                    <span class="badge @(h.Prioridad == "Alta" ? "bg-danger-subtle text-danger" : h.Prioridad == "Media" ? "bg-warning-subtle text-warning-emphasis" : "bg-secondary-subtle text-secondary")">@h.Prioridad</span>
+                    <span class="text-muted">@(h.Estimacion?.ToString() ?? "—") pts</span>
+                    <span class="text-muted">@h.TotalCriterios criterio(s)</span>
+                </div>
+            </div>
+        }
     </div>
 </div>
