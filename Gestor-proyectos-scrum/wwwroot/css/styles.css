@@ -384,3 +384,14 @@ body {
     font-size: 0.75rem;
   }
 }
+
+/* ========================================================= */
+/* MODALES: el <form> directo dentro de .modal-content rompe */
+/* el layout flex de Bootstrap (header/body/footer dejan de   */
+/* ser hijos directos), por lo que modal-dialog-scrollable no */
+/* puede hacer scroll solo en el body. display:contents saca  */
+/* al <form> de la caja sin afectar su envío ni validación.   */
+/* ========================================================= */
+.modal-content > form {
+  display: contents;
+}
